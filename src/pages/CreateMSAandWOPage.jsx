@@ -12,6 +12,7 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 
 import { useAuth } from "../context/AuthContext";
+import { useNavigate } from "react-router-dom";
 import { apiService } from "../api/apiService";
 import Spinner from "../components/Spinner";
 import { usePermissions } from "../hooks/usePermissions";
@@ -437,6 +438,7 @@ const loadPublishedTemplate = () => {
 const CreateMSAandWOPage = ({
   onNavigate,
 }) => {
+  const navigateToTemplate = useNavigate();
   const {
     user,
   } =
@@ -1986,6 +1988,24 @@ const CreateMSAandWOPage = ({
       {/* ======================================================
           PAGE HEADER
       ====================================================== */}
+
+      <div className="rounded-xl border bg-white p-4">
+        <label htmlFor="msa-template-option" className="block text-sm font-medium text-gray-700 mb-2">Document template</label>
+        <select
+          id="msa-template-option"
+          value="msa"
+          onChange={(event) => {
+            if (event.target.value !== 'referral') return;
+            const hasEnteredDetails = Boolean(formData.vendorName || formData.candidateName || formData.clientName);
+            if (hasEnteredDetails && !window.confirm('Switch to the Referral Agreement form? Current unsaved MSA / WO details will be cleared.')) return;
+            navigateToTemplate('/create-referral-agreement');
+          }}
+          className="w-full rounded-lg border border-gray-300 p-3 text-sm"
+        >
+          <option value="msa">Master Services Agreement + Work Order</option>
+          <option value="referral">Agency Referral Agreement + Purchase Order — December 2026</option>
+        </select>
+      </div>
 
       <div className="text-center">
 

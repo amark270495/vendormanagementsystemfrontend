@@ -17,6 +17,7 @@ import CreateTimesheetEmployeePage from './pages/CreateTimesheetEmployeePage';
 import ManageTimesheetEmployeesPage from './pages/ManageTimesheetEmployeesPage';
 import ManageCompaniesPage from './pages/ManageCompaniesPage';
 import CreateMSAandWOPage from './pages/CreateMSAandWOPage';
+import CreateReferralAgreementPage from './pages/CreateReferralAgreementPage';
 import MSAandWODashboardPage from './pages/MSAandWODashboardPage';
 import CreateMSAWOVendorCompanyPage from './pages/CreateMSAWOVendorCompanyPage';
 import ManageMSAWOVendorCompaniesPage from './pages/ManageMSAWOVendorCompaniesPage';
@@ -71,6 +72,7 @@ const MainApp = () => {
                     <Route path="/create-msa-wo-vendor-company" element={<CreateMSAWOVendorCompanyPage onNavigate={handleNavigate}/>} />
                     <Route path="/manage-msa-wo-vendor-companies" element={<ManageMSAWOVendorCompaniesPage onNavigate={handleNavigate}/>} />
                     <Route path="/create-msa-wo" element={<CreateMSAandWOPage onNavigate={handleNavigate} />} />
+                    <Route path="/create-referral-agreement" element={<CreateReferralAgreementPage />} />
                     <Route path="/msa-wo-dashboard" element={<MSAandWODashboardPage />} />
                     <Route path="/msa-template-editor" element={<MSATemplateEditorPage />} />  {/* <--- NEW ROUTE */}
                     
