@@ -169,9 +169,22 @@ export const DEFAULT_DOCUMENT_DATA = {
 
   vendorSignatureText: "",
   companySignatureText: "",
+  agreementDate: "",
+  vendorSignDate: "",
+  taprootSignDate: "",
 };
 
 export const DYNAMIC_FIELDS = [
+  ...[
+    ['EMPLOYEE_NAME', 'Employee Name', 'employeeName'], ['EMPLOYEE_EMAIL', 'Employee Email', 'employeeEmail'],
+    ['OFFER_START_DATE', 'Offer Start Date', 'startDate'], ['OFFER_ACCEPTANCE_DATE', 'Offer Acceptance Date', 'offerAcceptanceDate'],
+    ['BILLING_RATE', 'Billing Rate', 'billingRate'], ['RATE_TERM', 'Rate Term', 'term'], ['WORK_LOCATION', 'Work Location', 'workLocation'],
+    ['ROLES_RESPONSIBILITIES', 'Roles and Responsibilities', 'rolesResponsibilities'],
+    ['EMPLOYEE_SIGNATURE', 'Employee Signature', 'employeeSign'], ['EMPLOYEE_SIGN_DATE', 'Employee Signing Date', 'employeeSignDate'],
+  ].map(([token, label, dataKey]) => ({ token, label, dataKey, group: 'Offer Letter', templateKinds: ['offer'] })),
+  { token: "AGREEMENT_DATE", label: "Agency Agreement Date", dataKey: "agreementDate", group: "Referral Agreement", templateKinds: ["referral"] },
+  { token: "AGENCY_SIGNING_DATE", label: "Agency Signing Date (optional)", dataKey: "vendorSignDate", group: "Referral Agreement", templateKinds: ["referral"] },
+  { token: "TAPROOT_SIGNING_DATE", label: "Taproot Signing Date (optional)", dataKey: "taprootSignDate", group: "Referral Agreement", templateKinds: ["referral"] },
   {
     token: "CURRENT_DATE",
     label: "Current Date",
@@ -1486,6 +1499,10 @@ export const getDynamicFieldValue = (
     return "";
   }
 
+  if (["AGENCY_SIGNING_DATE", "TAPROOT_SIGNING_DATE"].includes(token) && !data?.[field.dataKey]) {
+    return "____________________";
+  }
+
   return data?.[
     field.dataKey
   ] ?? "";
@@ -1539,11 +1556,9 @@ export const resolveDynamicFields = (
           data
         );
 
-      return `
-        <span class="resolved-dynamic-field">
-          ${escapeHtml(value)}
-        </span>
-      `;
+      if (token === 'EMPLOYEE_SIGNATURE') return '<span class="offer-signature-anchor" data-offer-signature="true"></span>';
+      if (token === 'EMPLOYEE_SIGN_DATE') return '<span class="offer-date-anchor" data-offer-signature-date="true"></span>';
+      return `<span class="resolved-dynamic-field">${escapeHtml(value)}</span>`;
     }
   );
 };

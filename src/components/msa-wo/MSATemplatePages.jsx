@@ -775,6 +775,7 @@ const DocumentPage =
     onTableCellChange,
 
     onOverflow,
+    layoutKey,
   }) => {
     const bodyRef =
       useRef(
@@ -877,6 +878,7 @@ const DocumentPage =
         editMode,
         data,
         onOverflow,
+        layoutKey,
       ]
     );
 
@@ -1112,6 +1114,7 @@ export const MSATemplatePages =
       packageMode,
 
       showPageNumbers,
+      templateFamily,
 
       pages,
     } =
@@ -1174,10 +1177,22 @@ export const MSATemplatePages =
 
           "--doc-logo-width":
             `${styleConfig.logoWidth}mm`,
+          "--doc-logo-max-height": `${styleConfig.logoMaxHeight ?? 18}mm`,
+          "--doc-header-top": `${styleConfig.headerTop ?? 5.8}mm`,
+          "--doc-logo-alignment": ({ left: 'flex-start', center: 'center', right: 'flex-end' })[styleConfig.logoAlignment] || 'center',
+          "--doc-footer-bottom": `${styleConfig.footerBottom ?? 7.5}mm`,
+          "--doc-footer-inset": `${styleConfig.footerInset ?? 15}mm`,
+          "--doc-footer-padding": `${styleConfig.footerPadding ?? 1.1}mm`,
+          "--doc-footer-alignment": styleConfig.footerAlignment || (templateFamily === 'referral' ? 'center' : 'left'),
+          "--doc-footer-rule-style": styleConfig.footerRuleStyle || 'solid',
+          "--doc-footer-text-color": styleConfig.footerTextColor || '#000000',
+          "--doc-page-width": `${styleConfig.pageWidth || 210}mm`,
+          "--doc-page-height": `${styleConfig.pageHeight || 297}mm`,
         }),
 
         [
           styleConfig,
+          templateFamily,
         ]
       );
 
@@ -1239,6 +1254,8 @@ export const MSATemplatePages =
 
     return (
       <div
+        data-template-family={safeTemplate.templateFamily || "msa"}
+        data-page-format={Number(styleConfig.pageWidth) > 214 && Number(styleConfig.pageHeight) < 282 ? "letter" : "a4"}
         className={[
           "document-pages-shell",
 
@@ -1317,6 +1334,7 @@ export const MSATemplatePages =
               onOverflow={
                 onOverflowChange
               }
+              layoutKey={JSON.stringify(styleConfig)}
             />
           )
         )}

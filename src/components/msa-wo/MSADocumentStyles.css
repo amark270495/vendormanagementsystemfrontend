@@ -547,6 +547,9 @@
   line-height: 1.45;
 }
 
+.editor-layout-heading { margin: 14px 0 8px; font-size: 12px; font-weight: 700; }
+.editor-layout-warning { margin: 6px 0; color: #92400e; font-size: 11px; line-height: 1.5; }
+
 .selected-block-summary {
   display: flex;
   align-items: center;
@@ -593,13 +596,13 @@
 
 .page-header {
   position: absolute;
-  top: 5.8mm;
+  top: var(--doc-header-top, 5.8mm);
   left: var(--doc-margin-left);
   right: var(--doc-margin-right);
-  height: 18mm;
+  height: var(--doc-logo-max-height, 18mm);
   display: flex;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: var(--doc-logo-alignment, center);
   pointer-events: none;
   z-index: 2;
 }
@@ -608,7 +611,7 @@
   display: block;
   width: var(--doc-logo-width);
   max-width: 100%;
-  max-height: 18mm;
+  max-height: var(--doc-logo-max-height, 18mm);
   height: auto;
   object-fit: contain;
   object-position: center top;
@@ -633,16 +636,16 @@
 
 .page-footer {
   position: absolute;
-  left: 15mm;
-  right: 15mm;
-  bottom: 7.5mm;
-  padding-top: 1.1mm;
-  border-top: var(--doc-footer-rule-width) solid var(--doc-footer-rule-color);
-  color: #000000;
+  left: var(--doc-footer-inset, 15mm);
+  right: var(--doc-footer-inset, 15mm);
+  bottom: var(--doc-footer-bottom, 7.5mm);
+  padding-top: var(--doc-footer-padding, 1.1mm);
+  border-top: var(--doc-footer-rule-width) var(--doc-footer-rule-style, solid) var(--doc-footer-rule-color);
+  color: var(--doc-footer-text-color, #000000);
   font-size: var(--doc-footer-font-size);
   line-height: 1;
-  white-space: nowrap;
-  text-align: left;
+  white-space: pre-wrap;
+  text-align: var(--doc-footer-alignment, left);
   pointer-events: none;
   z-index: 2;
 }
@@ -1616,4 +1619,97 @@
     display: none !important;
     content: none !important;
   }
+}
+/* Referral pages use the same renderer, block editor and header variables. */
+.document-pages-shell[data-template-family="referral"] .a4-page {
+  width: var(--doc-page-width); height: var(--doc-page-height);
+  min-height: var(--doc-page-height); max-height: var(--doc-page-height);
+  text-align: justify; overflow-wrap: anywhere;
+}
+.document-pages-shell[data-template-family="referral"] .page-body {
+  height: calc(var(--doc-page-height) - var(--doc-margin-top) - var(--doc-margin-bottom));
+}
+.document-pages-shell[data-template-family="referral"] .page-footer {
+  white-space: pre-wrap; text-align: var(--doc-footer-alignment, center); line-height: 1.25;
+}
+.document-pages-shell[data-template-family="referral"] p.referral-content { margin: 0 0 7.5pt; }
+.document-pages-shell[data-template-family="referral"] .clause-heading { font-weight: 700; margin-bottom: 2.25pt; }
+.document-pages-shell[data-template-family="referral"] h1.referral-content { margin: 0 0 14.25pt; text-align: center; }
+.document-pages-shell[data-template-family="referral"] .po-detail { margin-bottom: 14.25pt; }
+.document-pages-shell[data-template-family="referral"] .signature-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8.5mm;
+  text-align: left; margin-top: 7.7mm; break-inside: avoid; font-size: 10.5pt;
+}
+.document-pages-shell[data-template-family="referral"] .signer > strong { display: block; min-height: 8.5mm; }
+.document-pages-shell[data-template-family="referral"] .signature-space { height: 17.7mm; margin-bottom: 3.7mm; gap: 6px; }
+.document-pages-shell[data-template-family="referral"] .signature-space span { border-bottom: 1px solid #222; flex: 1; }
+.document-pages-shell[data-template-family="referral"] .signer p { margin: 0 0 3.7mm; }
+.referral-create-page { width: 100%; color: #1e293b; }
+.referral-page-toolbar, .referral-preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.referral-page-toolbar h1 { font-size: 24px; font-weight: 700; margin: 0 0 7px; }
+.referral-page-toolbar p, .referral-preview-toolbar p { color: #64748b; font-size: 12px; margin: 3px 0; }
+.referral-create-page button { border: 1px solid #cbd5e1; border-radius: 7px; padding: 9px 12px; background: white; color: #1e40af; font-size: 12px; cursor: pointer; }
+.referral-create-page button:hover { background: #eff6ff; }
+.referral-create-layout { display: grid; grid-template-columns: 350px minmax(0, 1fr); align-items: start; gap: 22px; }
+.referral-details { background: white; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; }
+.referral-details h2 { font-size: 15px; font-weight: 700; margin: 22px 0 14px; }
+.referral-details p { font-size: 12px; color: #64748b; margin-bottom: 12px; }
+.referral-form-field { display: block; font-size: 12px; margin-bottom: 14px; color: #475569; }
+.referral-form-field > span { display: block; margin-bottom: 6px; }
+.referral-form-field input, .referral-form-field select, .referral-form-field textarea {
+  display: block; width: 100%; border: 1px solid #cbd5e1; background: white; border-radius: 6px; padding: 9px 10px; margin-top: 6px; color: #1e293b; font: inherit;
+}
+.referral-form-field input:focus, .referral-form-field select:focus, .referral-form-field textarea:focus { outline: 2px solid #bfdbfe; border-color: #2563eb; }
+.referral-details details { border-top: 1px solid #e2e8f0; margin: 15px 0; padding-top: 13px; font-size: 12px; }
+.referral-details summary { cursor: pointer; margin-bottom: 13px; }
+.referral-action-row { display: flex; flex-wrap: wrap; gap: 7px; }
+.referral-preview { min-width: 0; }
+.referral-preview-toolbar { background: white; border: 1px solid #e2e8f0; border-radius: 9px; padding: 14px; }
+.referral-preview-scroll { max-height: 84vh; overflow: auto; background: #e5e7eb; padding: 20px; border-radius: 8px; }
+.referral-preview-scroll .document-pages-shell { width: max-content; min-width: 100%; }
+.referral-template-hint, .referral-preview > [role="status"] { font-size: 12px; line-height: 1.6; margin: 12px 0; color: #64748b; }
+.referral-overflow { color: #b91c1c; font-size: 12px; margin-top: 10px; }
+@media screen and (max-width: 900px) { .referral-create-layout { display: block; } .referral-preview { margin-top: 20px; } }
+@page vms-referral { size: Letter portrait; margin: 0; }
+@media print {
+  body.referral-print-mode, body.referral-print-mode #root,
+  body.referral-print-mode .msa-editor-app,
+  body.referral-print-mode .document-editor-layout,
+  body.referral-print-mode .document-canvas,
+  body.referral-print-mode .document-pages-shell {
+    width: 215.9mm !important; min-width: 215.9mm !important;
+  }
+  body.referral-print-mode .referral-create-page {
+    position: absolute !important; top: 0 !important; left: 0 !important;
+    width: 215.9mm !important; margin: 0 !important; padding: 0 !important;
+  }
+  body.referral-print-mode .referral-create-layout,
+  body.referral-print-mode .referral-preview,
+  body.referral-print-mode .referral-preview-scroll {
+    display: block !important; width: 215.9mm !important; height: auto !important;
+    max-height: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important;
+  }
+  .document-pages-shell[data-template-family="referral"] .a4-page {
+    page: vms-referral;
+    width: 215.9mm !important; height: 279.2mm !important;
+    min-height: 279.2mm !important; max-height: 279.2mm !important;
+  }
+}
+
+/* Shared Word page metrics; existing MSA defaults remain A4. */
+.document-pages-shell .a4-page { width: var(--doc-page-width,210mm); height: var(--doc-page-height,297mm); min-height: var(--doc-page-height,297mm); max-height: var(--doc-page-height,297mm); }
+.document-pages-shell .page-body { height: calc(var(--doc-page-height,297mm) - var(--doc-margin-top) - var(--doc-margin-bottom)); }
+.resolved-dynamic-field { white-space: pre-wrap; }
+.referral-signature-line { display: flex; align-items: flex-end; gap: 5px; margin-bottom: 2mm; }
+.referral-signature-box { display: block; flex: 1; height: 17mm; border-bottom: 1px solid #222; }
+.referral-audit-box { display: block; height: 8mm; margin-bottom: 3mm; }
+.offer-signature-anchor { display: inline-block; vertical-align: bottom; width: 50mm; height: 18mm; border-bottom: 1px solid #222; }
+.offer-date-anchor { display: inline-block; vertical-align: bottom; width: 32mm; height: 6mm; border-bottom: 1px solid #222; }
+.document-pages-shell[data-page-format="letter"] .a4-page { page: vms-document-letter; }
+@page vms-document-letter { size: Letter portrait; margin: 0; }
+@media print {
+  .document-pages-shell .a4-page { width: var(--doc-page-width,210mm) !important; height: calc(var(--doc-page-height,297mm) - .2mm) !important; min-height: calc(var(--doc-page-height,297mm) - .2mm) !important; max-height: calc(var(--doc-page-height,297mm) - .2mm) !important; }
+  .document-pages-shell[data-page-format="letter"], body.document-letter-print, body.document-letter-print #root,
+  body.document-letter-print .msa-editor-app, body.document-letter-print .document-editor-layout,
+  body.document-letter-print .document-canvas, body.document-letter-print .document-pages-shell { width: 215.9mm !important; min-width: 215.9mm !important; }
 }

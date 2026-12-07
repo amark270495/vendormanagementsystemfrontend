@@ -14,6 +14,7 @@ const OfferLetterSigningPage = () => {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
 
+  const [verifiedPassword, setVerifiedPassword] = useState('');
   const [documentData, setDocumentData] = useState(null);
   const [loading, setLoading] = useState(true); 
   const [error, setError] = useState('');
@@ -39,7 +40,8 @@ const OfferLetterSigningPage = () => {
     }
   }, [token, user]);
 
-  const handleAccessGranted = useCallback((data) => {
+  const handleAccessGranted = useCallback((data, password) => {
+    setVerifiedPassword(password || "");
     if (!data) {
       setError('Access denied. Please check your credentials.');
       setLoading(false); 
@@ -62,7 +64,7 @@ const OfferLetterSigningPage = () => {
     setLoading(true); 
     
     // Refresh document data to show "Signed" status
-    apiService.employeeSignIn(token, 'post_sign_refresh_token') // Use dummy password
+    apiService.employeeSignIn(token, verifiedPassword) // Use dummy password
         .then(response => {
             if (response.data.success && response.data.documentData.pdfUrl) {
                 setDocumentData(response.data.documentData);
@@ -79,7 +81,7 @@ const OfferLetterSigningPage = () => {
             setLoading(false);
             setTimeout(() => setSuccessMessage(''), 4000);
         });
-  }, [token]);
+  }, [token, verifiedPassword]);
 
   const handleSign = useCallback(
     async (signerData) => {
@@ -88,7 +90,8 @@ const OfferLetterSigningPage = () => {
       try {
         const response = await apiService.updateOfferLetterStatus(
           token,
-          signerData
+          signerData,
+          verifiedPassword
         );
         if (response.data.success) {
           handleSignSuccess(response.data.message);
@@ -101,7 +104,7 @@ const OfferLetterSigningPage = () => {
         throw err; 
       }
     },
-    [token, handleSignSuccess] 
+    [token, handleSignSuccess, verifiedPassword] 
   );
   
   const openSigningModal = () => {

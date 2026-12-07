@@ -18,6 +18,7 @@ import ManageTimesheetEmployeesPage from './pages/ManageTimesheetEmployeesPage';
 import ManageCompaniesPage from './pages/ManageCompaniesPage';
 import CreateMSAandWOPage from './pages/CreateMSAandWOPage';
 import CreateReferralAgreementPage from './pages/CreateReferralAgreementPage';
+import ReferralAgreementsDashboardPage from './pages/ReferralAgreementsDashboardPage';
 import MSAandWODashboardPage from './pages/MSAandWODashboardPage';
 import CreateMSAWOVendorCompanyPage from './pages/CreateMSAWOVendorCompanyPage';
 import ManageMSAWOVendorCompaniesPage from './pages/ManageMSAWOVendorCompaniesPage';
@@ -73,6 +74,9 @@ const MainApp = () => {
                     <Route path="/manage-msa-wo-vendor-companies" element={<ManageMSAWOVendorCompaniesPage onNavigate={handleNavigate}/>} />
                     <Route path="/create-msa-wo" element={<CreateMSAandWOPage onNavigate={handleNavigate} />} />
                     <Route path="/create-referral-agreement" element={<CreateReferralAgreementPage />} />
+                    <Route path="/referral-agreements" element={<ReferralAgreementsDashboardPage />} />
+                    <Route path="/referral-template-editor" element={<MSATemplateEditorPage />} />
+                    <Route path="/offer-template-editor" element={<MSATemplateEditorPage />} />
                     <Route path="/msa-wo-dashboard" element={<MSAandWODashboardPage />} />
                     <Route path="/msa-template-editor" element={<MSATemplateEditorPage />} />  {/* <--- NEW ROUTE */}
                     

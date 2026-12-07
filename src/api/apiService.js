@@ -1510,13 +1510,15 @@ export const apiService = {
 
   updateOfferLetterStatus: (
     token,
-    signerData
+    signerData,
+    tempPassword = ''
   ) =>
     apiClient.post(
       "/updateOfferLetterStatus",
       {
         token,
         signerData,
+        tempPassword,
       }
     ),
 
@@ -1985,6 +1987,16 @@ export const apiService = {
       }
     ),
 
+
+  getDocumentTemplates: kind => apiClient.get('/documentTemplates', {params:{kind}}),
+  getOriginalOfferTemplate: () => apiClient.get('/documentTemplates', {params:{kind:'offer',source:'original'}}),
+  saveDocumentTemplate: (kind, template, publish, etag) => apiClient.post('/documentTemplates', {kind, template, action:publish?'publish':'save', etag}),
+  importWordDocument: (kind, fileBase64) => apiClient.post('/documentTemplates', {kind, action:'importDocx', fileBase64}),
+  exportWordDocument: (kind, template, filled=false) => apiClient.post('/documentTemplates', {kind, action:'exportDocx', template, filled}),
+  createReferralAgreement: formData => apiClient.post('/referralAgreements', {action:'create',formData}),
+  getReferralAgreements: continuationToken => apiClient.get('/referralAgreements', {params:{pageSize:100,...(continuationToken?{continuationToken:normalizeContinuationToken(continuationToken)}:{})}}),
+  deleteReferralAgreement: (partitionKey,rowKey) => apiClient.post('/referralAgreements', {action:'delete',partitionKey,rowKey}),
+  resendReferralAgreement: (partitionKey,rowKey) => apiClient.post('/referralAgreements', {action:'resend',partitionKey,rowKey}),
 
   getAssetAuditTrail: (
     assetId,

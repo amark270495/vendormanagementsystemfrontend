@@ -8,14 +8,11 @@ import React, {
 } from "react";
 
 import {
-  createDefaultTemplate,
   createEmptyParagraphBlock,
   createEmptyTableBlock,
   deepCloneTemplate,
-  DYNAMIC_FIELDS,
   FIELD_BY_TOKEN,
   makeBlockId,
-  TEMPLATE_STORAGE_KEY,
 } from "../components/msa-wo/MSATemplateDefinition";
 
 import {
@@ -24,7 +21,19 @@ import {
 
 import "../components/msa-wo/MSADocumentStyles.css";
 
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { usePermissions } from '../hooks/usePermissions';
+import { createTemplateForKind, getTemplateKind, getTemplateFields, isValidTemplate, loadEditorTemplateForKind, readTemplateVersions, TEMPLATE_OPTIONS } from '../components/msa-wo/templateRegistry';
+
+import { fetchTemplateHistory, storeTemplate, importWordTemplate, downloadWordTemplate } from '../components/msa-wo/documentTemplateClient';
+import { apiService } from '../api/apiService';
+import { installPrintPageSize } from '../components/msa-wo/printPageSize';
+import { repairImportedSigningAreas } from '../components/msa-wo/signingTemplateBlocks';
+import { DocumentLayoutControls, DocumentLineControls } from '../components/msa-wo/DocumentLayoutControls';
+import { documentLineHtml, readDocumentLine } from '../components/msa-wo/documentLineStyles';
+
 const FONT_OPTIONS = [
+  'Calibri, "Segoe UI", Arial, sans-serif',
   '"Times New Roman", Times, serif',
   "Arial, Helvetica, sans-serif",
   'Georgia, "Times New Roman", serif',
@@ -73,14 +82,14 @@ const EditorSection = ({
   </details>
 );
 
-const MSATemplateEditorPage =
-  () => {
+const TemplateEditor =
+  ({ initialKind, onKindChange, allowedKinds }) => {
     const [
       template,
       setTemplate,
     ] =
       useState(() =>
-        createDefaultTemplate()
+        loadEditorTemplateForKind(initialKind)
       );
 
     const [
@@ -113,6 +122,15 @@ const MSATemplateEditorPage =
     ] =
       useState("");
 
+    const templateKind = getTemplateKind(template);
+    const dynamicFields = useMemo(() => getTemplateFields(templateKind), [templateKind]);
+    const logoInputRef = useRef(null);
+    const wordInputRef = useRef(null);
+    const [remoteETag, setRemoteETag] = useState(null);
+    const [remoteLoading, setRemoteLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+
+
     const activeEditableRef =
       useRef(null);
 
@@ -126,41 +144,29 @@ const MSATemplateEditorPage =
       useRef(null);
 
     useEffect(() => {
-      const stored =
-        localStorage.getItem(
-          TEMPLATE_STORAGE_KEY
-        );
-
-      if (!stored) {
-        return;
-      }
-
-      try {
-        const parsed =
-          JSON.parse(
-            stored
-          );
-
-        if (
-          Array.isArray(
-            parsed
-          )
-        ) {
-          setSavedVersions(
-            parsed
-          );
-        }
-      } catch (error) {
-        console.error(
-          "Unable to load template history",
-          error
-        );
-      }
-    }, []);
+      let cancelled = false;
+      (async () => {
+        try {
+          const result = await fetchTemplateHistory(initialKind);
+          if (cancelled) return;
+          setRemoteETag(result.etag || null);
+          setSavedVersions([...readTemplateVersions().filter(item => getTemplateKind(item) !== initialKind), ...result.versions]);
+          const current = result.versions.filter(item => item.status !== 'ARCHIVED' && isValidTemplate(item)).sort((a,b)=>Number(b.version)-Number(a.version))[0];
+          if (current) setTemplate(deepCloneTemplate(current));
+          else if (initialKind === 'offer') {
+            const original = await apiService.getOriginalOfferTemplate();
+            if (!cancelled && original.data?.success && isValidTemplate(original.data.template)) setTemplate(original.data.template);
+          }
+        } catch (error) {
+          if (!cancelled) setStatusMessage(error.response?.data?.message || 'Server templates could not be loaded. You can edit locally; saving and publishing require the backend connection.');
+        } finally { if (!cancelled) setRemoteLoading(false); }
+      })();
+      return () => { cancelled = true; };
+    }, [initialKind]);
 
     const fieldGroups =
       useMemo(() => {
-        return DYNAMIC_FIELDS.reduce(
+        return dynamicFields.reduce(
           (
             groups,
             field
@@ -181,7 +187,7 @@ const MSATemplateEditorPage =
 
           {}
         );
-      }, []);
+      }, [dynamicFields]);
 
     const showMessage = (
       message
@@ -629,6 +635,36 @@ const MSATemplateEditorPage =
       );
     };
 
+    const lineSettings = readDocumentLine(selectedLocation?.block.type === 'html' ? selectedLocation.block.html : '', template.styleConfig);
+
+    const changeLineStyle = settings => {
+      const config = { ...settings }; delete config.hasLine;
+      updateTemplate(current => {
+        const next = deepCloneTemplate(current);
+        next.styleConfig = { ...next.styleConfig, ...config };
+        if (selectedLocation?.block.type === 'html') {
+          const block = next.pages[selectedLocation.pageIndex].blocks[selectedLocation.blockIndex];
+          const root = document.createElement('div'); root.innerHTML = block.html;
+          const line = root.querySelector('hr');
+          if (line) { line.outerHTML = documentLineHtml(config); block.html = root.innerHTML; }
+        }
+        return next;
+      });
+    };
+
+    const addLineAfter = () => {
+      if (!editMode) return;
+      const id = makeBlockId('line');
+      updateTemplate(current => {
+        const next = deepCloneTemplate(current);
+        const pageIndex = selectedLocation?.pageIndex ?? 0;
+        const blockIndex = selectedLocation ? selectedLocation.blockIndex + 1 : next.pages[pageIndex].blocks.length;
+        next.pages[pageIndex].blocks.splice(blockIndex, 0, { id, type: 'html', html: documentLineHtml(lineSettings) });
+        return next;
+      });
+      setSelectedBlockId(id);
+    };
+
     const addParagraphAfter =
       () => {
         mutateSelectedBlock(
@@ -914,64 +950,21 @@ const MSATemplateEditorPage =
         );
       };
 
-    const persistVersions = (
-      versions
-    ) => {
-      setSavedVersions(
-        versions
-      );
-
-      localStorage.setItem(
-        TEMPLATE_STORAGE_KEY,
-
-        JSON.stringify(
-          versions
-        )
-      );
+    const persistTemplate = async (value, publish = false) => {
+      setSaving(true);
+      try {
+        const result = await storeTemplate(templateKind, value, publish, remoteETag);
+        setRemoteETag(result.etag || null);
+        setSavedVersions(current => [...current.filter(item => getTemplateKind(item) !== templateKind), ...result.versions]);
+        setTemplate(result.template);
+        return result.template;
+      } finally { setSaving(false); }
     };
 
-    const saveDraft =
-      () => {
-        const draft = {
-          ...deepCloneTemplate(
-            template
-          ),
-
-          status:
-            "DRAFT",
-
-          updatedAt:
-            new Date().toISOString(),
-        };
-
-        const others =
-          savedVersions.filter(
-            (item) =>
-              !(
-                item.templateId ===
-                  draft.templateId &&
-                Number(
-                  item.version
-                ) ===
-                  Number(
-                    draft.version
-                  )
-              )
-          );
-
-        persistVersions([
-          ...others,
-          draft,
-        ]);
-
-        setTemplate(
-          draft
-        );
-
-        showMessage(
-          `Draft v${draft.version} saved.`
-        );
-      };
+    const saveDraft = async () => {
+      try { const saved = await persistTemplate({...deepCloneTemplate(template), status:'DRAFT'}); showMessage(`Draft v${saved.version} saved to the server.`); }
+      catch (error) { showMessage(error.response?.data?.message || error.message); }
+    };
 
     const getNextVersion =
       () => {
@@ -1002,111 +995,22 @@ const MSATemplateEditorPage =
         );
       };
 
-    const createNewVersion =
-      () => {
-        const next = {
-          ...deepCloneTemplate(
-            template
-          ),
+    const createNewVersion = async () => {
+      try {
+        const saved = await persistTemplate({...deepCloneTemplate(template),version:getNextVersion(),status:'DRAFT'});
+        setEditMode(true); showMessage(`Created draft v${saved.version}.`);
+      } catch (error) { showMessage(error.response?.data?.message || error.message); }
+    };
 
-          version:
-            getNextVersion(),
-
-          status:
-            "DRAFT",
-
-          createdAt:
-            new Date().toISOString(),
-
-          updatedAt:
-            new Date().toISOString(),
-        };
-
-        persistVersions([
-          ...savedVersions,
-          next,
-        ]);
-
-        setTemplate(
-          next
-        );
-
-        setEditMode(
-          true
-        );
-
-        showMessage(
-          `Created draft v${next.version}.`
-        );
-      };
-
-    const publishTemplate =
-      () => {
-        const now =
-          new Date().toISOString();
-
-        const active = {
-          ...deepCloneTemplate(
-            template
-          ),
-
-          status:
-            "ACTIVE",
-
-          updatedAt:
-            now,
-        };
-
-        const others =
-          savedVersions
-            .filter(
-              (item) =>
-                !(
-                  item.templateId ===
-                    template.templateId &&
-                  Number(
-                    item.version
-                  ) ===
-                    Number(
-                      template.version
-                    )
-                )
-            )
-            .map(
-              (item) =>
-                item.templateId ===
-                  template.templateId &&
-                item.status ===
-                  "ACTIVE"
-                  ? {
-                      ...item,
-
-                      status:
-                        "ARCHIVED",
-
-                      updatedAt:
-                        now,
-                    }
-                  : item
-            );
-
-        persistVersions([
-          ...others,
-          active,
-        ]);
-
-        setTemplate(
-          active
-        );
-
-        setEditMode(
-          false
-        );
-
-        showMessage(
-          `Version ${active.version} published.`
-        );
-      };
+    const publishTemplate = async () => {
+      if (overflowList.length || (['referral','msa'].includes(templateKind) && template.pages.length !== (templateKind === 'referral' ? 8 : 7))) {
+        showMessage('Preview the complete package and resolve page overflow before publishing.'); return;
+      }
+      try {
+        const saved = await persistTemplate(deepCloneTemplate(template),true);
+        setEditMode(false); showMessage(`Version ${saved.version} published to the server.`);
+      } catch (error) { showMessage(error.response?.data?.message || error.message); }
+    };
 
     const beginEditing =
       () => {
@@ -1198,7 +1102,7 @@ const MSATemplateEditorPage =
     const resetTemplate =
       () => {
         setTemplate(
-          createDefaultTemplate()
+          createTemplateForKind(templateKind)
         );
 
         setSelectedBlockId(
@@ -1281,11 +1185,11 @@ const MSATemplateEditorPage =
                 );
 
               if (
-                !parsed.pages ||
-                !parsed.styleConfig
+                !isValidTemplate(parsed) ||
+                getTemplateKind(parsed) !== templateKind
               ) {
                 throw new Error(
-                  "Invalid template JSON."
+                  "Choose a valid JSON template matching the selected document type."
                 );
               }
 
@@ -1325,20 +1229,20 @@ const MSATemplateEditorPage =
       () => {
         const previousMode =
           editMode;
+        const removePageSize = installPrintPageSize(template.styleConfig);
 
         setEditMode(
           false
         );
 
-        document.body.classList.add(
-          "msa-print-mode"
-        );
+        document.body.classList.add('msa-print-mode');
+        if (templateKind === 'referral') document.body.classList.add('referral-print-mode');
+        if (Number(template.styleConfig.pageWidth) > 214 && Number(template.styleConfig.pageHeight) < 282) document.body.classList.add('document-letter-print');
 
         const cleanup =
           () => {
-            document.body.classList.remove(
-              "msa-print-mode"
-            );
+            removePageSize();
+            document.body.classList.remove('msa-print-mode', 'referral-print-mode', 'document-letter-print');
 
             window.removeEventListener(
               "afterprint",
@@ -1411,8 +1315,10 @@ const MSATemplateEditorPage =
           ]) => pageId
         );
 
+    if (remoteLoading) return <div className="p-8">Loading document templates...</div>;
+
     return (
-      <div className="msa-editor-app">
+      <div className="msa-editor-app" data-template-family={templateKind}>
 
         <div className="wysiwyg-topbar no-print">
 
@@ -1421,7 +1327,7 @@ const MSATemplateEditorPage =
             <div>
 
               <div className="wysiwyg-editor-name">
-                MSA / WO Template Editor
+                Document Template Editor
               </div>
 
               <div className="wysiwyg-editor-meta">
@@ -1472,9 +1378,29 @@ const MSATemplateEditorPage =
           </div>
 
           <div className="wysiwyg-topbar-actions">
+            {templateKind !== 'offer' && <button type="button" disabled={saving} onClick={() => {
+              setTemplate(current => repairImportedSigningAreas(current, true));
+              setSelectedBlockId(null); setEditMode(true);
+              showMessage('Signing blocks restored. Review their layout and remove any duplicate old signature lines before publishing.');
+            }}>Restore signing blocks</button>}
+            <button type="button" disabled={saving} onClick={() => wordInputRef.current?.click()}>Import DOCX</button>
+            <button type="button" disabled={saving} onClick={async () => {
+              try { await downloadWordTemplate(templateKind, template); showMessage('Word document exported.'); }
+              catch (error) { showMessage(error.response?.data?.message || error.message); }
+            }}>Export DOCX</button>
+            <input ref={wordInputRef} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={async event => {
+              const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+              try {
+                const imported = await importWordTemplate(templateKind,file);
+                setTemplate({...imported,version:getNextVersion(),status:'DRAFT'});setSelectedBlockId(null);setOverflowPages({});setEditMode(true);
+                showMessage('DOCX imported as a draft. Review page breaks and signature fields before publishing.');
+              } catch (error) { showMessage(error.response?.data?.message || error.message); }
+            }} />
+
 
             <button
               type="button"
+              disabled={saving}
               onClick={
                 saveDraft
               }
@@ -1484,6 +1410,7 @@ const MSATemplateEditorPage =
 
             <button
               type="button"
+              disabled={saving}
               onClick={
                 createNewVersion
               }
@@ -1494,6 +1421,7 @@ const MSATemplateEditorPage =
             <button
               type="button"
               className="publish"
+              disabled={saving}
               onClick={
                 publishTemplate
               }
@@ -1861,11 +1789,7 @@ const MSATemplateEditorPage =
 
             <ToolbarButton
               title="Horizontal rule"
-              onMouseDown={() =>
-                executeCommand(
-                  "insertHorizontalRule"
-                )
-              }
+              onMouseDown={addLineAfter}
             >
               ―
             </ToolbarButton>
@@ -1983,12 +1907,21 @@ const MSATemplateEditorPage =
             )}
 
             <EditorSection title="Document">
+              <label className="editor-field">
+                Document template
+                <select aria-label="Document template" value={templateKind} onChange={event => {
+                  if (event.target.value !== templateKind && window.confirm('Switch templates? Save the current draft first to keep unsaved edits.')) onKindChange(event.target.value);
+                }}>
+                  {TEMPLATE_OPTIONS.filter(option => allowedKinds.includes(option.kind)).map(option => <option key={option.kind} value={option.kind}>{option.label}</option>)}
+                </select>
+              </label>
 
               <label className="editor-field">
 
                 Package
 
                 <select
+                  disabled={templateKind === 'offer'}
                   value={
                     template.packageMode
                   }
@@ -2010,15 +1943,15 @@ const MSATemplateEditorPage =
                 >
 
                   <option value="MSA_WO">
-                    MSA + WO
+                    {templateKind === 'referral' ? 'Referral Agreement + PO' : templateKind === 'offer' ? 'Offer Letter' : 'MSA + WO'}
                   </option>
 
                   <option value="MSA">
-                    MSA Only
+                    {templateKind === 'referral' ? 'Referral Agreement Only' : 'MSA Only'}
                   </option>
 
                   <option value="WO">
-                    WO Only
+                    {templateKind === 'referral' ? 'Purchase Order Only' : 'WO Only'}
                   </option>
 
                 </select>
@@ -2079,11 +2012,36 @@ const MSATemplateEditorPage =
 
               </label>
 
+              <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 512 * 1024) {
+                  showMessage('Choose a PNG, JPG or WebP header image up to 512 KB.');
+                  return;
+                }
+                const reader = new FileReader();
+                reader.onerror = () => showMessage('The header image could not be read.');
+                reader.onload = () => {
+                  const image = new Image();
+                  image.onerror = () => showMessage('Choose a valid PNG, JPG or WebP image.');
+                  image.onload = () => {
+                    updateTemplate(current => ({...current, logoUrl: String(reader.result)}));
+                    showMessage('Header image added. Save Draft or Publish to keep it.');
+                  };
+                  image.src = String(reader.result);
+                };
+                reader.readAsDataURL(file);
+              }} />
+              <button type="button" className="editor-button light full" onClick={() => logoInputRef.current?.click()}>Upload Header Image</button>
+              <p className="editor-muted">Upload your company logo as PNG, JPG or WebP up to 512 KB, or use its URL. Adjust its width, maximum height and position in Page Style.</p>
+
               <label className="editor-field">
 
                 Footer Text
 
                 <textarea
+                  aria-label="Footer Text"
                   rows={3}
                   value={
                     template.footerText
@@ -2138,6 +2096,8 @@ const MSATemplateEditorPage =
             </EditorSection>
 
             <EditorSection title="Page Style">
+
+              <DocumentLayoutControls template={template} updateStyle={updateStyle} updateTemplate={updateTemplate} />
 
               <div className="editor-grid-2">
 
@@ -2365,6 +2325,10 @@ const MSATemplateEditorPage =
 
             </EditorSection>
 
+            <EditorSection title="Lines">
+              <DocumentLineControls value={lineSettings} onChange={changeLineStyle} onAdd={addLineAfter} disabled={!editMode} />
+            </EditorSection>
+
             <EditorSection title="Selected Block">
 
               {!selectedLocation ? (
@@ -2525,7 +2489,7 @@ const MSATemplateEditorPage =
               defaultOpen={false}
             >
 
-              {DYNAMIC_FIELDS.map(
+              {dynamicFields.map(
                 (
                   field
                 ) => (
@@ -2744,5 +2708,19 @@ const MSATemplateEditorPage =
       </div>
     );
   };
+
+const MSATemplateEditorPage = () => {
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const permissions = usePermissions();
+  const requested = searchParams.get('template') || (location.pathname === '/referral-template-editor' ? 'referral' : location.pathname === '/offer-template-editor' ? 'offer' : 'msa');
+  const kind = ['referral','offer'].includes(requested) ? requested : 'msa';
+  const allowedKinds = [...(permissions.canManageMSAWO ? ['msa','referral'] : []), ...(permissions.canManageOfferLetters ? ['offer'] : [])];
+  if (!allowedKinds.includes(kind)) return <div className="p-8 text-center">You do not have permission to manage this document template.</div>;
+  return <TemplateEditor key={kind} initialKind={kind} allowedKinds={allowedKinds} onKindChange={next => {
+    navigate(next === 'referral' ? '/referral-template-editor' : next === 'offer' ? '/offer-template-editor' : '/msa-template-editor');
+  }} />;
+};
 
 export default MSATemplateEditorPage;

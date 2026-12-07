@@ -11,6 +11,7 @@ import React, {
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 
+import { fetchPublishedTemplate, downloadWordTemplate } from '../components/msa-wo/documentTemplateClient';
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { apiService } from "../api/apiService";
@@ -363,6 +364,7 @@ const loadPublishedTemplate = () => {
         .filter(
           (item) =>
             item &&
+            item.templateId === fallback.templateId &&
             item.status ===
               "ACTIVE" &&
             Array.isArray(
@@ -448,6 +450,14 @@ const CreateMSAandWOPage = ({
     canManageMSAWO,
   } =
     usePermissions();
+
+  useEffect(() => {
+    if (!canManageMSAWO) return undefined;
+    let cancelled = false;
+    fetchPublishedTemplate('msa').then(value => { if (!cancelled && value) setBaseTemplate(value); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [canManageMSAWO]);
+
 
 
   /* ==========================================================
@@ -1252,7 +1262,7 @@ const CreateMSAandWOPage = ({
             "mm",
 
           format:
-            "a4",
+            [Number(renderedTemplate.styleConfig.pageWidth) || 210, Number(renderedTemplate.styleConfig.pageHeight) || 297],
 
           compress:
             true,
@@ -1990,6 +2000,7 @@ const CreateMSAandWOPage = ({
       ====================================================== */}
 
       <div className="rounded-xl border bg-white p-4">
+        <button type="button" className="mb-3 rounded-lg border p-2 text-sm" onClick={async () => {try{await downloadWordTemplate('msa',renderedTemplate,true);}catch(error){setError(error.response?.data?.message||error.message);}}}>Download filled DOCX</button>
         <label htmlFor="msa-template-option" className="block text-sm font-medium text-gray-700 mb-2">Document template</label>
         <select
           id="msa-template-option"

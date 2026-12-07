@@ -30,6 +30,7 @@ const AppRoutes = () => {
             {/* Document Signing Routes for MSA */}
             {/* 1. Matches the Query Param format from your Outlook email link (/msa-sign?token=...) */}
             <Route path="/msa-sign" element={<MSAandWOSigningPage />} />
+            <Route path="/referral-sign" element={<MSAandWOSigningPage documentKind="referral" />} />
             {/* 2. Matches the Path Param format just in case (/msa-sign/123...) */}
             <Route path="/msa-sign/:token" element={<MsaRedirect />} />
             

@@ -1,10 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { apiService } from '../api/apiService';
 import Spinner from '../components/Spinner';
 import { usePermissions } from '../hooks/usePermissions';
 
+import { useNavigate } from 'react-router-dom';
+import { MSATemplatePages } from '../components/msa-wo/MSATemplatePages';
+import { fetchPublishedTemplate, downloadWordTemplate } from '../components/msa-wo/documentTemplateClient';
+import { generateDocumentPdf } from '../components/msa-wo/documentPdf';
+
 const CreateOfferLetterPage = () => {
+    const navigate = useNavigate();
     const { user } = useAuth();
     const { canManageOfferLetters } = usePermissions();
 
@@ -30,7 +36,28 @@ const CreateOfferLetterPage = () => {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
 
+    const [masterTemplate, setMasterTemplate] = useState(null);
+    const [editorPayload, setEditorPayload] = useState(null);
+    const editorDocument = useRef(null);
+    useEffect(() => {
+        if (!canManageOfferLetters) return undefined;
+        let cancelled = false;
+        fetchPublishedTemplate('offer').then(value => { if (!cancelled) setMasterTemplate(value); }).catch(() => {
+            if (!cancelled) setError('The shared template could not be loaded. The existing Offer Letter Word workflow remains available.');
+        });
+        return () => { cancelled = true; };
+    }, [canManageOfferLetters]);
+    const renderedTemplate = useMemo(() => masterTemplate ? ({
+        ...masterTemplate, packageMode:'MSA_WO',
+        documentData:{...masterTemplate.documentData,...formData,CURRENT_DATE:new Date().toLocaleDateString('en-US'),
+            startDate:formData.startDate?new Date(formData.startDate+'T00:00:00').toLocaleDateString('en-US'):'',
+            offerAcceptanceDate:formData.offerAcceptanceDate?new Date(formData.offerAcceptanceDate+'T00:00:00').toLocaleDateString('en-US'):'',
+            employeeSign:'',employeeSignDate:'',
+        },
+    }) : null,[masterTemplate,formData]);
+
     const handleChange = (e) => {
+        setEditorPayload(null);
         setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
     };
 
@@ -47,9 +74,15 @@ const CreateOfferLetterPage = () => {
         setLoading(true);
 
         try {
+            let generated = null;
+            if (masterTemplate) {
+                generated = {...await generateDocumentPdf(editorDocument.current, renderedTemplate, 'offer'),
+                    templateId:masterTemplate.templateId,templateVersion:masterTemplate.version,templateName:masterTemplate.templateName};
+            }
+            setEditorPayload(generated);
             // EXPLICIT PAYLOAD: Guarantees the backend catches the isPreview flag
             const payload = {
-                formData: formData,
+                formData: {...formData,...generated},
                 authenticatedUsername: user.userIdentifier,
                 isPreview: true 
             };
@@ -89,7 +122,7 @@ const CreateOfferLetterPage = () => {
         try {
             // EXPLICIT PAYLOAD: Final submission flag
             const payload = {
-                formData: formData,
+                formData: {...formData,...editorPayload},
                 authenticatedUsername: user.userIdentifier,
                 isPreview: false 
             };
@@ -142,6 +175,12 @@ const CreateOfferLetterPage = () => {
 
     return (
         <div className="space-y-6">
+            {renderedTemplate && <div ref={editorDocument} style={{position:'fixed',left:-20000,top:0,width:'max-content'}} aria-hidden="true"><MSATemplatePages template={renderedTemplate} editMode={false}/></div>}
+            <div className="flex flex-wrap gap-3">
+                <button type="button" className="rounded-lg border bg-white p-3 text-sm" onClick={() => navigate('/offer-template-editor')}>Offer Letter Word template editor</button>
+                {renderedTemplate && <button type="button" className="rounded-lg border bg-white p-3 text-sm" onClick={async () => {try {await downloadWordTemplate('offer',renderedTemplate,true);}catch(error){setError(error.response?.data?.message||error.message);}}}>Download filled DOCX</button>}
+            </div>
+
             <div className="flex justify-between items-center">
                  <div>
                     <h1 className="text-3xl font-bold text-gray-900">Create Offer Letter</h1>

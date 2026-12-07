@@ -226,10 +226,14 @@ const TopNav = () => {
                 routes.push({ label: 'Create MSA/WO', category: 'Documents & Reports', target: 'create-msa-wo' });
                 routes.push({ label: 'MSA/WO Dashboard', category: 'Documents & Reports', target: 'msa-wo-dashboard' });
                 routes.push({ label: 'MSA Template Editor', category: 'Documents & Reports', target: 'msa-template-editor' });
+                routes.push({ label: 'Create Referral Agreement', category: 'Referral Agreements', target: 'create-referral-agreement' });
+                routes.push({ label: 'Referral Agreements Dashboard', category: 'Referral Agreements', target: 'referral-agreements' });
+                routes.push({ label: 'Referral Template Editor', category: 'Referral Agreements', target: 'referral-template-editor' });
             }
             if (permissions.canManageOfferLetters) {
                 routes.push({ label: 'Create Offer Letter', category: 'Documents & Reports', target: 'create-offer-letter' });
                 routes.push({ label: 'Offer Letter Dashboard', category: 'Documents & Reports', target: 'offer-letter-dashboard' });
+                routes.push({ label: 'Offer Letter Template Editor', category: 'Documents & Reports', target: 'offer-template-editor' });
             }
         }
 
@@ -350,10 +354,20 @@ const TopNav = () => {
                             </Dropdown>
                         )}
 
+                        {permissions.canManageMSAWO && (
+                            <Dropdown align="left" trigger={<button className={triggerClass(['referral-agreements','create-referral-agreement','referral-template-editor'])}>Referral Agreements <Icons.ChevronDown className="text-slate-400" /></button>}>
+                                <div className="w-64 p-3 bg-white rounded-xl border shadow-xl">
+                                    <DropdownItem icon={Icons.FileSignature} label="Create Referral Agreement" target="create-referral-agreement" onClick={handleNav} />
+                                    <DropdownItem icon={Icons.FileText} label="Referral Dashboard" target="referral-agreements" onClick={handleNav} />
+                                    <DropdownItem icon={Icons.Layout} label="Referral Template Editor" target="referral-template-editor" onClick={handleNav} />
+                                </div>
+                            </Dropdown>
+                        )}
+
                         {/* --- ENTERPRISE DOCS & REPORTS DROPDOWN (Dual Column Layout) --- */}
                         {showDocsReports && canSeeDocs && (
                             <Dropdown align="left" trigger={
-                                <button className={triggerClass(['msa-wo-dashboard', 'offer-letter-dashboard', 'create-msa-wo-vendor-company', 'manage-msa-wo-vendor-companies', 'create-msa-wo', 'create-offer-letter', 'msa-template-editor'])}>
+                                <button className={triggerClass(['msa-wo-dashboard', 'offer-letter-dashboard', 'create-msa-wo-vendor-company', 'manage-msa-wo-vendor-companies', 'create-msa-wo', 'create-offer-letter', 'msa-template-editor', 'offer-template-editor'])}>
                                     Docs & Reports <Icons.ChevronDown className="text-slate-400" />
                                 </button>
                             }>
@@ -376,6 +390,7 @@ const TopNav = () => {
                                                 <div className="px-3.5 py-1 text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Offer Letter</div>
                                                 <DropdownItem icon={Icons.FileSignature} label="Create Letter" target="create-offer-letter" onClick={handleNav} />
                                                 <DropdownItem icon={Icons.FileText} label="Offer Letters Dashboard" target="offer-letter-dashboard" onClick={handleNav} />
+                                                <DropdownItem icon={Icons.Layout} label="Offer Template Editor" target="offer-template-editor" onClick={handleNav} />
                                             </div>
                                         </>
                                     )}

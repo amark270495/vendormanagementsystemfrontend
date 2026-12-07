@@ -1,78 +1,221 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { apiService } from '../api/apiService';
+import { MSATemplatePages } from '../components/msa-wo/MSATemplatePages';
+import { TEMPLATE_STORAGE_KEY } from '../components/msa-wo/MSATemplateDefinition';
+import { loadPublishedTemplateForKind } from '../components/msa-wo/templateRegistry';
+import { REFERRAL_TEMPLATE_ID } from '../components/msa-wo/ReferralTemplateDefinition';
+import { fetchPublishedTemplate, downloadWordTemplate } from '../components/msa-wo/documentTemplateClient';
+import { generateDocumentPdf } from '../components/msa-wo/documentPdf';
+import { installPrintPageSize } from '../components/msa-wo/printPageSize';
 
-// This additional template uses the supplied December 2026 agreement. Its
-// eight-page printable package does not call the seven-page MSA signing API.
+const localToday = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+const initialData = () => ({
+  vendorName: '', companyAddress: '', state: '', federalId: '', vendorEmail: '',
+  authorizedSignatureName: '', authorizedPersonTitle: '', contractNumber: '',
+  candidateName: '', jobTitle: '', clientName: '', clientLocation: '', tentativeStartDate: '',
+  rate: '', perHour: 'PER HOUR', net: '30', typeOfServices: '', typeOfSubcontract: '',
+  agreementDate: localToday(), vendorSignDate: '', taprootSignDate: '',
+});
+const dateText = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+
+const Field = ({ name, label, values, onChange, required = false, type = 'text', multiline = false, children }) => (
+  <label className="referral-form-field" htmlFor={`referral-${name}`}>
+    <span>{label}{required ? ' *' : ''}</span>
+    {children ? <select id={`referral-${name}`} name={name} value={values[name]} onChange={onChange} required={required}>{children}</select> :
+      multiline ? <textarea id={`referral-${name}`} name={name} value={values[name]} onChange={onChange} required={required} maxLength={500} rows={3} /> :
+        <input id={`referral-${name}`} name={name} value={values[name]} onChange={onChange} required={required} type={type} maxLength={name === 'federalId' ? 40 : 180} min={type === 'number' ? 0 : undefined} max={type === 'number' ? 9999999.99 : undefined} step={type === 'number' ? '0.01' : undefined} />}
+  </label>
+);
+
 const CreateReferralAgreementPage = () => {
   const { user } = useAuth();
   const { canManageMSAWO = false } = usePermissions();
   const navigate = useNavigate();
-  const frame = useRef(null);
-  const [height, setHeight] = useState(2100);
-  const [vendorState, setVendorState] = useState({ vendors: [], vendorError: '' });
+  const form = useRef(null);
+  const documentRoot = useRef(null);
+  const fileInput = useRef(null);
+  const [values, setValues] = useState(initialData);
+  const [vendors, setVendors] = useState([]);
+  const [selectedVendor, setSelectedVendor] = useState('');
+  const [message, setMessage] = useState('');
+  const [baseTemplate, setBaseTemplate] = useState(() => loadPublishedTemplateForKind('referral'));
+  const [overflow, setOverflow] = useState({});
+  const [creating, setCreating] = useState(false);
+  const update = event => { const { name, value } = event.target; setValues(current => ({ ...current, [name]: value })); };
+  const reloadTemplate = useCallback(async () => {
+    try { const published = await fetchPublishedTemplate('referral'); setBaseTemplate(published || loadPublishedTemplateForKind('referral')); setOverflow({}); }
+    catch { setMessage('The server template could not be loaded. Check the backend connection before creating an agreement.'); }
+  }, []);
+
+  useEffect(() => {
+    if (canManageMSAWO) reloadTemplate();
+  }, [canManageMSAWO, reloadTemplate]);
+
+  useEffect(() => {
+    const storageChanged = event => { if (event.key === TEMPLATE_STORAGE_KEY) reloadTemplate(); };
+    window.addEventListener('storage', storageChanged);
+    window.addEventListener('focus', reloadTemplate);
+    return () => { window.removeEventListener('storage', storageChanged); window.removeEventListener('focus', reloadTemplate); };
+  }, [reloadTemplate]);
 
   useEffect(() => {
     if (!canManageMSAWO || !user?.userIdentifier) return undefined;
     let cancelled = false;
-    const loadVendors = async () => {
+    (async () => {
       try {
-        const vendors = [];
-        const seen = new Set();
+        const found = [], seen = new Set();
         let token = null;
         do {
           const response = await apiService.getMSAWOVendorCompanies(user.userIdentifier, 100, token);
           if (cancelled) return;
-          if (!response.data?.success) throw new Error('Vendor companies could not be loaded. Enter the agency details manually.');
-          vendors.push(...(Array.isArray(response.data.companies) ? response.data.companies : []));
+          if (!response.data?.success) throw new Error('Vendor lookup failed');
+          found.push(...(Array.isArray(response.data.companies) ? response.data.companies : []));
           token = response.data.continuationToken || response.data.nextContinuationToken || null;
           if (token) {
             const key = JSON.stringify(token);
-            if (seen.has(key) || seen.size >= 50) throw new Error('Vendor list could not be completed. Enter the agency details manually.');
+            if (seen.has(key) || seen.size >= 50) throw new Error('Vendor lookup incomplete');
             seen.add(key);
           }
         } while (token);
-        setVendorState({ vendors, vendorError: '' });
+        setVendors(found);
       } catch {
-        if (!cancelled) setVendorState({ vendors: [], vendorError: 'Saved vendors are unavailable. You can enter the agency details manually.' });
+        if (!cancelled) setMessage('Saved vendors are unavailable. Enter the agency details manually.');
       }
-    };
-    loadVendors();
+    })();
     return () => { cancelled = true; };
   }, [canManageMSAWO, user?.userIdentifier]);
 
-  useEffect(() => {
-    const onMessage = event => {
-      if (!canManageMSAWO || event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === 'taproot-referral:ready') {
-        frame.current.contentWindow.postMessage({ type: 'taproot-referral:init', ...vendorState }, window.location.origin);
-      } else if (event.data?.type === 'taproot-referral:height' && Number.isFinite(event.data.height)) {
-        setHeight(Math.max(600, Math.min(6000, Math.ceil(event.data.height))));
-      } else if (event.data?.type === 'taproot-referral:navigate' && event.data.target === 'msa') {
-        navigate('/create-msa-wo');
+  const renderedTemplate = useMemo(() => ({
+    ...baseTemplate,
+    templateFamily: 'referral',
+    packageMode: 'MSA_WO',
+    documentData: {
+      ...baseTemplate.documentData, ...values,
+      CURRENT_DATE: dateText(localToday()), CONTRACT_NUMBER: values.contractNumber,
+      agreementDate: dateText(values.agreementDate), tentativeStartDate: dateText(values.tentativeStartDate),
+      vendorSignDate: dateText(values.vendorSignDate), taprootSignDate: dateText(values.taprootSignDate),
+      rate: values.rate === '' ? '' : Number(values.rate).toFixed(2),
+    },
+  }), [baseTemplate, values]);
+
+  const handleOverflow = useCallback((pageId, overflowing) => {
+    setOverflow(current => current[pageId] === overflowing ? current : { ...current, [pageId]: overflowing });
+  }, []);
+
+  const chooseVendor = event => {
+    const index = event.target.value;
+    if (!index) { setSelectedVendor(''); return; }
+    if (values.vendorName && !window.confirm('Replace the agency details with this saved vendor?')) return;
+    const vendor = vendors[Number(index)];
+    if (!vendor) return;
+    const aliases = { vendorName: ['vendorName', 'vendorCompanyName'], state: ['state', 'companyStateName'], federalId: ['federalId', 'ein'], companyAddress: ['companyAddress', 'vendorCompanyAddress'], vendorEmail: ['vendorEmail', 'vendorPocEmail', 'vendorPOCMail'], authorizedSignatureName: ['authorizedSignatureName', 'vendorAuthorizedSignPersonName', 'authorizedSignPersonName'], authorizedPersonTitle: ['authorizedPersonTitle', 'vendorAuthorizedPersonTitle', 'authorizedSignPersonTitle'] };
+    const agency = Object.fromEntries(Object.entries(aliases).map(([key, names]) => [key, String(names.map(name => vendor[name]).find(value => typeof value === 'string') || '').slice(0, key === 'companyAddress' ? 500 : key === 'federalId' ? 40 : 180)]));
+    setValues(current => ({ ...current, ...agency })); setSelectedVendor(index);
+  };
+
+  const saveDraft = () => {
+    const draft = { schema: 'taproot-referral-draft', version: 1, templateId: REFERRAL_TEMPLATE_ID, data: values };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'Taproot_Referral_Draft.json'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000); setMessage('Draft downloaded. The template layout is managed in the shared template editor.');
+  };
+  const loadDraft = async event => {
+    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
+    try {
+      if (file.size > 100000) throw new Error('Choose a referral draft under 100 KB.');
+      const draft = JSON.parse(await file.text());
+      if (draft.schema !== 'taproot-referral-draft' || draft.version !== 1 || draft.templateId !== REFERRAL_TEMPLATE_ID || !draft.data || Array.isArray(draft.data) || typeof draft.data !== 'object') throw new Error('Choose a valid Taproot referral draft.');
+      const next = initialData();
+      for (const key of Object.keys(next)) {
+        const value = draft.data[key];
+        if (value === undefined) continue;
+        if (typeof value !== 'string' || value.length > (key === 'companyAddress' ? 500 : key === 'federalId' ? 40 : 180)) throw new Error('The draft contains an invalid field.');
+        if (['agreementDate', 'tentativeStartDate', 'vendorSignDate', 'taprootSignDate'].includes(key) && value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(new Date(`${value}T00:00:00`).getTime()))) throw new Error('The draft contains an invalid date.');
+        next[key] = value;
       }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [canManageMSAWO, navigate, vendorState]);
+      if (!['PER HOUR', 'PER DAY', 'PER MONTH', 'FIXED'].includes(next.perHour) || !['15', '30', '45', '60', '90'].includes(next.net)) throw new Error('The draft contains unsupported payment options.');
+      if (hasEnteredData() && !window.confirm('Replace the entered details with this draft?')) return;
+      setValues(next); setSelectedVendor(''); setMessage('Draft loaded.');
+    } catch (error) { setMessage(error.message || 'Unable to load the draft.'); }
+  };
 
-  useEffect(() => {
-    if (canManageMSAWO) frame.current?.contentWindow?.postMessage({ type: 'taproot-referral:init', ...vendorState }, window.location.origin);
-  }, [canManageMSAWO, vendorState]);
+  const hasEnteredData = () => Boolean(values.vendorName || values.candidateName || values.clientName || values.companyAddress);
+  const goTo = target => { if (!hasEnteredData() || window.confirm('Leave this form? Download a draft first to keep entered details.')) navigate(target); };
+  const printDocument = async () => {
+    if (!form.current.reportValidity()) return;
+    if (document.fonts?.ready) await document.fonts.ready;
+    const bodies = [...documentRoot.current.querySelectorAll('.page-body')];
+    if (bodies.length !== 8 || bodies.some(body => body.scrollHeight > body.clientHeight + 2)) { setMessage('The package must contain eight pages without overflow. Shorten long field values or adjust the layout in the template editor.'); return; }
+    document.body.classList.add('msa-print-mode', 'referral-print-mode');
+    const removePageSize = installPrintPageSize(renderedTemplate.styleConfig);
+    const cleanup = () => { removePageSize(); document.body.classList.remove('msa-print-mode', 'referral-print-mode'); window.removeEventListener('afterprint', cleanup); };
+    window.addEventListener('afterprint', cleanup);
+    try { window.print(); } catch { cleanup(); setMessage('The browser could not open printing.'); }
+  };
 
-  if (!canManageMSAWO) {
-    return <div className="text-center text-gray-500 p-10 bg-white rounded-xl border"><h1 className="text-lg font-medium">Access Denied</h1><p className="mt-2 text-sm">You do not have permission to manage MSA and Work Orders.</p></div>;
-  }
+  const createDocument = async () => {
+    if (!form.current.reportValidity() || creating) return;
+    setCreating(true); setMessage('Preparing the agreement and signing fields...');
+    try {
+      const generated = await generateDocumentPdf(documentRoot.current, renderedTemplate, 'referral');
+      const response = await apiService.createReferralAgreement({ ...values, ...generated,
+        contractNumber: values.contractNumber || `Taproot-Ref-${crypto.randomUUID().slice(0,8)}`,
+        templateId: baseTemplate.templateId, templateVersion: baseTemplate.version, templateName: baseTemplate.templateName,
+      });
+      if (!response.data?.success) throw new Error(response.data?.message || 'The referral agreement was not created.');
+      setMessage(response.data.message || 'Referral agreement created. Open the dashboard to view and sign it.');
+    } catch (error) { setMessage(error.response?.data?.message || error.message); }
+    finally { setCreating(false); }
+  };
 
-  return <iframe
-    ref={frame}
-    src={`${import.meta.env.BASE_URL}referral-agreement.html`}
-    title="Agency Referral Agreement and Purchase Order"
-    style={{ width: '100%', height, border: 0, display: 'block', borderRadius: 12 }}
-    onLoad={() => frame.current?.contentWindow?.postMessage({ type: 'taproot-referral:init', ...vendorState }, window.location.origin)}
-  />;
+  if (!canManageMSAWO) return <div className="p-8 text-center"><h1>Access Denied</h1><p>You do not have permission to manage MSA and Work Orders.</p></div>;
+
+  return <div className="referral-create-page">
+    <div className="referral-page-toolbar no-print">
+      <div><h1>Agency Referral Agreement + Purchase Order</h1><p>Create an agency referral agreement and its purchase order.</p></div>
+      <button type="button" onClick={() => goTo('/referral-template-editor')}>Edit template / header image</button>
+      <button type="button" onClick={() => goTo('/referral-agreements')}>Referral dashboard</button>
+    </div>
+    <div className="referral-create-layout">
+      <form ref={form} className="referral-details no-print" onSubmit={event => event.preventDefault()}>
+        <label className="referral-form-field">Document template<select aria-label="Document template" value="referral" onChange={event => { if (event.target.value === 'msa') goTo('/create-msa-wo'); }}><option value="msa">Master Services Agreement + Work Order</option><option value="referral">Agency Referral Agreement + Purchase Order</option></select></label>
+        <h2>Agency information</h2>
+        <label className="referral-form-field">Saved vendor<select aria-label="Saved vendor" value={selectedVendor} onChange={chooseVendor}><option value="">Enter details manually</option>{vendors.map((vendor, index) => <option key={index} value={String(index)}>{vendor.vendorName || vendor.vendorCompanyName || 'Unnamed vendor'}</option>)}</select></label>
+        <Field name="vendorName" label="Agency / vendor name" values={values} onChange={update} required />
+        <Field name="companyAddress" label="Company address" values={values} onChange={update} required multiline />
+        <Field name="vendorEmail" label="Agency email for signing" values={values} onChange={update} type="email" required />
+        <Field name="agreementDate" label="Agency agreement date" values={values} onChange={update} type="date" required />
+        <h2>Placement and purchase order</h2>
+        {Object.entries({ candidateName: 'Candidate name', jobTitle: 'Candidate role', clientName: 'Client name', clientLocation: 'Client location' }).map(([name, label]) => <Field key={name} name={name} label={label} values={values} onChange={update} required />)}
+        <Field name="rate" label="Referral fee (USD)" values={values} onChange={update} type="number" required />
+        <Field name="perHour" label="Fee basis" values={values} onChange={update}><option value="PER HOUR">Per hour</option><option value="PER DAY">Per day</option><option value="PER MONTH">Per month</option><option value="FIXED">Fixed fee</option></Field>
+        <Field name="tentativeStartDate" label="Tentative start date" values={values} onChange={update} type="date" required />
+        <Field name="net" label="Payment terms" values={values} onChange={update}>{['15', '30', '45', '60', '90'].map(value => <option key={value} value={value}>Net {value}</option>)}</Field>
+        <h2>Signatories</h2><p>Purnima Govada, Director - Taproot Solutions Inc</p>
+        <Field name="authorizedSignatureName" label="Agency signatory name" values={values} onChange={update} required />
+        <Field name="authorizedPersonTitle" label="Agency signatory title" values={values} onChange={update} />
+        <details><summary>Optional signing dates</summary><Field name="vendorSignDate" label="Agency signing date" values={values} onChange={update} type="date" /><Field name="taprootSignDate" label="Taproot signing date" values={values} onChange={update} type="date" /><p>Leave blank until signed.</p></details>
+        <details><summary>Additional existing MSA / WO details</summary>{Object.entries({ state: 'State of registration', federalId: 'Federal tax ID / EIN', contractNumber: 'Contract number', typeOfServices: 'Type of services', typeOfSubcontract: 'Subcontract type' }).map(([name, label]) => <Field key={name} name={name} label={label} values={values} onChange={update} />)}</details>
+        <button type="button" disabled={creating} onClick={createDocument}>{creating ? 'Creating agreement...' : 'Create agreement & send for signing'}</button>
+        <div className="referral-action-row"><button type="button" onClick={saveDraft}>Download draft</button><button type="button" onClick={() => fileInput.current?.click()}>Load draft</button><button type="button" onClick={() => { if (window.confirm('Clear the entered details? Download a draft first to keep them.')) { setValues(initialData()); setSelectedVendor(''); } }}>Clear</button></div>
+        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={loadDraft} />
+      </form>
+      <section className="referral-preview">
+        <div className="referral-preview-toolbar no-print"><div><strong>Live document preview</strong><p>{baseTemplate.templateName} / v{baseTemplate.version} / {baseTemplate.status}</p></div><button type="button" onClick={reloadTemplate}>Reload published template</button><button type="button" onClick={printDocument}>Print / save PDF</button></div>
+        <button className="no-print" type="button" onClick={async () => { try { await downloadWordTemplate('referral', renderedTemplate, true); } catch (error) { setMessage(error.response?.data?.message || error.message); } }}>Download filled DOCX</button>
+        <div className="referral-preview-scroll" ref={documentRoot}><MSATemplatePages template={renderedTemplate} editMode={false} onOverflowChange={handleOverflow} /></div>
+        <p className="no-print" role="status">{message}</p>
+        {Object.values(overflow).some(Boolean) && <p className="no-print referral-overflow">Page overflow detected. Adjust long field values or edit the template before printing.</p>}
+        <p className="no-print referral-template-hint">Edit and publish the layout in the shared template editor. Agency agreement date is independent of today; signing dates remain blank unless entered.</p>
+      </section>
+    </div>
+  </div>;
 };
 
 export default CreateReferralAgreementPage;
