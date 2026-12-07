@@ -1,25 +1,66 @@
-// The supplied December 2026 Word agreement, using the existing editor block schema.
+// src/components/msa-wo/ReferralTemplateDefinition.js
 import { createDefaultTemplate, DEFAULT_LOGO_URL } from './MSATemplateDefinition';
 
 export const REFERRAL_TEMPLATE_ID = 'TPL-REFERRAL-PO-TAPROOT-202612';
+
+export const REFERRAL_PACKAGE_OPTIONS = [
+  {
+    value: 'MSA_WO',
+    label: '1) Referral Agreement And PO',
+    documentType: 'REFERRAL_PO',
+    pageCount: 8,
+    description: 'Complete 8-page package (7-page Agency Referral Agreement + 1-page Purchase Order).',
+  },
+  {
+    value: 'MSA',
+    label: '2) Referral Agreement Only',
+    documentType: 'REFERRAL_ONLY',
+    pageCount: 7,
+    description: '7-page Agency Referral Agreement without Appendix A Purchase Order.',
+  },
+  {
+    value: 'WO',
+    label: '3) PO Only',
+    documentType: 'REFERRAL_PO_ONLY',
+    pageCount: 1,
+    description: '1-page Appendix A: Purchase Order under an existing Agency Referral Agreement.',
+  },
+];
+
 export const createReferralPages = () => JSON.parse(JSON.stringify(REFERRAL_PAGES));
+
 export const createReferralTemplate = () => ({
   ...createDefaultTemplate(),
   templateId: REFERRAL_TEMPLATE_ID,
   templateFamily: 'referral',
   templateName: 'Taproot Agency Referral Agreement + Purchase Order',
+  packageMode: 'MSA_WO',
   logoUrl: DEFAULT_LOGO_URL,
   footerText: '317 Ranch Road 620 South, Suite 302F | Austin, TX 78734 | 512-919-4001 | info@taproot-solutions.com',
   styleConfig: {
     ...createDefaultTemplate().styleConfig,
+    marginTop: 21,
+    marginBottom: 18,
+    marginLeft: 20,
+    marginRight: 20,
     fontFamily: 'Calibri, "Segoe UI", Arial, sans-serif',
-    fontSize: 11, lineHeight: 1.065, titleSize: 12, logoWidth: 54,
-    footerFontSize: 8, footerRuleWidth: 0,
-    pageWidth: 215.9, pageHeight: 279.4,
+    fontSize: 10.5,
+    lineHeight: 1.05,
+    titleSize: 12,
+    logoWidth: 50,
+    logoMaxHeight: 14,
+    headerTop: 4.5,
+    footerFontSize: 8,
+    footerRuleWidth: 0,
+    footerBottom: 6.5,
+    pageWidth: 215.9,
+    pageHeight: 279.4,
   },
-  documentData: { ...createDefaultTemplate().documentData,
-    agreementDate: new Date().toLocaleDateString('en-US', {year:'numeric',month:'long',day:'numeric'}),
-    vendorSignDate: '', taprootSignDate: '',
+  documentData: {
+    ...createDefaultTemplate().documentData,
+    agreementDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+    vendorSignDate: '',
+    taprootSignDate: '',
   },
   pages: createReferralPages(),
 });
