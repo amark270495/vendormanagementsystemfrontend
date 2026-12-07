@@ -7,6 +7,10 @@ import React, {
 } from "react";
 
 import "./MSADocumentStyles.css";
+import DocumentPageTuning from './DocumentPageTuning';
+import { blockLayoutStyle } from './documentLayoutGeometry';
+
+const LayoutBlock = ({ block, config, children }) => <div className="document-layout-block" data-layout-block-id={block.id} data-layout-font={block.layout?.fontSize ? 'true' : undefined} data-layout-spacing={block.layout?.lineHeight ? 'true' : undefined} data-layout-alignment={block.layout?.textAlign ? 'true' : undefined} style={blockLayoutStyle(block.layout, config)}>{children}</div>;
 
 import {
   createDefaultTemplate,
@@ -648,6 +652,7 @@ const EditableTable =
 const PageHeader =
   ({
     logoUrl,
+    config,
   }) => {
     const resolvedLogoUrl =
       normalizeTemplateLogoUrl(
@@ -705,7 +710,7 @@ const PageHeader =
 
 
     return (
-      <div className="page-header">
+      <div className="page-header" style={config?.logoHeight ? {left:`${config.logoLeft ?? ((config.pageWidth || 210)-config.logoWidth)/2}mm`,right:'auto',top:`${config.headerTop ?? 5.8}mm`,width:`${config.logoWidth}mm`,height:`${config.logoHeight}mm`} : undefined}>
 
         <img
           src={
@@ -723,6 +728,7 @@ const PageHeader =
           }
 
           alt="Taproot Solutions Inc."
+          style={config?.logoHeight ? {width:'100%',height:'100%',maxHeight:'none',maxWidth:'none',objectFit:config.logoLockAspectRatio===false?'fill':'contain'} : undefined}
 
           draggable={
             false
@@ -776,7 +782,16 @@ const DocumentPage =
 
     onOverflow,
     layoutKey,
+    config,
+    layoutMode,
+    tuningSelection,
+    onTuningSelect,
+    onTuningStyleChange,
+    onBlockLayoutChange,
+    onLayoutBegin,
+    onLayoutEnd,
   }) => {
+    const pageRef = useRef(null);
     const bodyRef =
       useRef(
         null
@@ -820,9 +835,7 @@ const DocumentPage =
 
 
                   const overflowing =
-                    body.scrollHeight >
-                    body.clientHeight +
-                      2;
+                    body.scrollHeight > body.clientHeight + 2 || body.scrollWidth > body.clientWidth + 2;
 
 
                   onOverflow?.(
@@ -894,6 +907,11 @@ const DocumentPage =
     return (
       <section
         className="a4-page"
+        ref={pageRef}
+        onPointerDownCapture={layoutMode ? event => {
+          const block = event.target.closest('[data-layout-block-id]');
+          if (block) { event.preventDefault(); onSelectBlock(block.dataset.layoutBlockId, null); onTuningSelect('block',page.id,block.dataset.layoutBlockId); }
+        } : undefined}
 
         data-page-id={
           page.id
@@ -905,6 +923,7 @@ const DocumentPage =
       >
 
         <PageHeader
+          config={config}
           logoUrl={
             logoUrl
           }
@@ -940,10 +959,7 @@ const DocumentPage =
                 "table"
               ) {
                 return (
-                  <EditableTable
-                    key={
-                      block.id
-                    }
+                  <LayoutBlock key={block.id} block={block} config={config}><EditableTable
 
                     block={
                       block
@@ -972,16 +988,13 @@ const DocumentPage =
                     onCellChange={
                       onTableCellChange
                     }
-                  />
+                  /></LayoutBlock>
                 );
               }
 
 
               return (
-                <EditableHtml
-                  key={
-                    block.id
-                  }
+                <LayoutBlock key={block.id} block={block} config={config}><EditableHtml
 
                   html={
                     block.html ||
@@ -1016,7 +1029,7 @@ const DocumentPage =
                   onChange={
                     onHtmlChange
                   }
-                />
+                /></LayoutBlock>
               );
             }
           )}
@@ -1029,6 +1042,7 @@ const DocumentPage =
             footerText
           }
         />
+        {layoutMode && <DocumentPageTuning pageRef={pageRef} page={page} config={config} selectedBlockId={selectedBlockId} selection={tuningSelection} onSelect={onTuningSelect} onStyleChange={onTuningStyleChange} onBlockLayoutChange={onBlockLayoutChange} onBegin={onLayoutBegin} onEnd={onLayoutEnd}/>}
 
       </section>
     );
@@ -1083,6 +1097,13 @@ export const MSATemplatePages =
 
     onOverflowChange =
       () => {},
+    layoutMode = false,
+    tuningSelection = null,
+    onTuningSelect = () => {},
+    onTuningStyleChange = () => {},
+    onBlockLayoutChange = () => {},
+    onLayoutBegin = () => {},
+    onLayoutEnd = () => {},
   }) => {
     /*
      * Always produce a complete valid template.
@@ -1254,6 +1275,7 @@ export const MSATemplatePages =
 
     return (
       <div
+        data-layout-mode={layoutMode ? 'true' : undefined}
         data-template-family={safeTemplate.templateFamily || "msa"}
         data-page-format={Number(styleConfig.pageWidth) > 214 && Number(styleConfig.pageHeight) < 282 ? "letter" : "a4"}
         className={[
@@ -1281,6 +1303,14 @@ export const MSATemplatePages =
             index
           ) => (
             <DocumentPage
+              config={styleConfig}
+              layoutMode={layoutMode}
+              tuningSelection={tuningSelection}
+              onTuningSelect={onTuningSelect}
+              onTuningStyleChange={onTuningStyleChange}
+              onBlockLayoutChange={onBlockLayoutChange}
+              onLayoutBegin={onLayoutBegin}
+              onLayoutEnd={onLayoutEnd}
               key={
                 page.id
               }

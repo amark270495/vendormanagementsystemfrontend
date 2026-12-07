@@ -16,6 +16,7 @@ export const generateDocumentPdf = async (documentRoot, template, kind='msa') =>
   const shell=documentRoot.matches('.document-pages-shell')?documentRoot:documentRoot.querySelector('.document-pages-shell');
   if(!shell)throw new Error('Document pages are unavailable.');
   const copy=shell.cloneNode(true);copy.classList.add('vms-pdf-capture');
+  copy.querySelectorAll('[data-layout-ui]').forEach(element=>element.remove());copy.removeAttribute('data-layout-mode');
   Object.assign(copy.style,{position:'absolute',left:'-12000px',top:'0',minWidth:'0',width:'max-content',margin:'0',padding:'0'});
   document.body.append(copy);
   try{
@@ -26,7 +27,7 @@ export const generateDocumentPdf = async (documentRoot, template, kind='msa') =>
       await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('A document image did not load.')),8000);image.onload=()=>{clearTimeout(timer);resolve();};image.onerror=()=>{clearTimeout(timer);reject(new Error('A document image could not be loaded.'));};});
     }
     await nextFrame();
-    if([...copy.querySelectorAll('.page-body')].some(body=>body.scrollHeight>body.clientHeight+2))throw new Error('Document text overflows a page. Adjust the template before creating the PDF.');
+    if([...copy.querySelectorAll('.page-body')].some(body=>body.scrollHeight>body.clientHeight+2||body.scrollWidth>body.clientWidth+2))throw new Error('Document text overflows a page. Adjust the template before creating the PDF.');
     if(kind==='msa'){prepareSignaturePlacementFields(copy);await nextFrame();}
     let signaturePlacementManifest=null,offerSignaturePlacement=null;
     if(kind==='msa'){

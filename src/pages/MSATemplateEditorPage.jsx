@@ -1,7 +1,9 @@
 // src/pages/MSATemplateEditorPage.jsx
 
 import React, {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -33,6 +35,8 @@ import { DocumentLayoutControls, DocumentLineControls } from '../components/msa-
 import { documentLineHtml, readDocumentLine } from '../components/msa-wo/documentLineStyles';
 import DocumentPreviewToolbar from '../components/msa-wo/DocumentPreviewToolbar';
 import { Info, Settings2, X } from 'lucide-react';
+import { BlockTuningControls, PageTuningControls } from '../components/msa-wo/DocumentPageTuningControls';
+import { normalizeBlockLayout } from '../components/msa-wo/documentLayoutGeometry';
 
 const FONT_OPTIONS = [
   'Calibri, "Segoe UI", Arial, sans-serif',
@@ -133,6 +137,12 @@ const TemplateEditor =
     const [saving, setSaving] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const canvasRef = useRef(null);
+    const [layoutMode, setLayoutMode] = useState(false);
+    const [tuningSelection, setTuningSelection] = useState(null);
+    const [layoutHistoryCounts, setLayoutHistoryCounts] = useState({undo:0,redo:0});
+    const templateRef = useRef(template);
+    const layoutHistory = useRef({undo:[],redo:[],pending:null});
+    useLayoutEffect(() => { templateRef.current = template; }, [template]);
     useEffect(() => {
       const onKeyDown = event => { if (event.key === 'Escape') setSidebarOpen(false); };
       window.addEventListener('keydown', onKeyDown);
@@ -440,6 +450,46 @@ const TemplateEditor =
         }
       );
     };
+
+    const beginLayout = () => { layoutHistory.current.pending = deepCloneTemplate(templateRef.current); };
+    const endLayout = ({cancel=false,changed=true}={}) => {
+      const history = layoutHistory.current, before = history.pending; history.pending = null;
+      if (!before) return;
+      if (cancel) setTemplate(before);
+      else if (changed) { history.undo = [...history.undo.slice(-19),before]; history.redo = []; }
+      setLayoutHistoryCounts({undo:history.undo.length,redo:history.redo.length});
+    };
+    const applyTuningStyle = patch => updateTemplate(current => ({...current,styleConfig:{...current.styleConfig,...patch}}));
+    const applyBlockLayout = (id, layout) => updateTemplate(current => ({...current,pages:current.pages.map(page=>({...page,blocks:page.blocks.map(block=>block.id===id?{...block,layout:normalizeBlockLayout(layout,current.styleConfig)}:block)}))}));
+    const editLayout = change => {
+      beginLayout();
+      if (change.style) applyTuningStyle(change.style);
+      if (change.blockId) applyBlockLayout(change.blockId,change.layout);
+      if (change.resetLogo) updateTemplate(current => {
+        const style={...current.styleConfig}, defaults=createTemplateForKind(templateKind).styleConfig;
+        delete style.logoLeft; delete style.logoHeight;
+        Object.assign(style,{headerTop:5.8,logoWidth:defaults.logoWidth,logoMaxHeight:18,logoLockAspectRatio:true,logoAlignment:'center'});
+        return {...current,styleConfig:style};
+      });
+      endLayout();
+    };
+    const undoLayout = useCallback(() => {
+      const history=layoutHistory.current, value=history.undo.pop();if(!value)return;
+      history.redo.push(deepCloneTemplate(templateRef.current));setTemplate(value);
+      setLayoutHistoryCounts({undo:history.undo.length,redo:history.redo.length});
+    },[]);
+    const redoLayout = useCallback(() => {
+      const history=layoutHistory.current, value=history.redo.pop();if(!value)return;
+      history.undo.push(deepCloneTemplate(templateRef.current));setTemplate(value);
+      setLayoutHistoryCounts({undo:history.undo.length,redo:history.redo.length});
+    },[]);
+    useEffect(()=>{
+      const onKey=event=>{
+        if(!layoutMode||!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='z'||event.target.closest('input,select,textarea,[contenteditable="true"]'))return;
+        event.preventDefault();if(event.shiftKey)redoLayout();else undoLayout();
+      };
+      window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey);
+    },[layoutMode,undoLayout,redoLayout]);
 
     const updateStyle = (
       key,
@@ -1361,11 +1411,7 @@ const TemplateEditor =
                     ? "active"
                     : ""
                 }
-                onClick={() =>
-                  setEditMode(
-                    false
-                  )
-                }
+                onClick={() => { setLayoutMode(false); setEditMode(false); }}
               >
                 Preview
               </button>
@@ -1373,16 +1419,15 @@ const TemplateEditor =
               <button
                 type="button"
                 className={
-                  editMode
+                  editMode && !layoutMode
                     ? "active"
                     : ""
                 }
-                onClick={
-                  beginEditing
-                }
+                onClick={() => { setLayoutMode(false); beginEditing(); }}
               >
                 Edit Document
               </button>
+              <button type="button" aria-pressed={layoutMode} className={layoutMode?'layout-active':''} onClick={()=>{beginEditing();setLayoutMode(true);}}>Layout tuning</button>
 
             </div>
 
@@ -1884,6 +1929,8 @@ const TemplateEditor =
           <button type="button" className="document-sidebar-toggle" aria-expanded={sidebarOpen} aria-controls="document-template-settings" onClick={() => setSidebarOpen(value => !value)}><Settings2 size={15}/>Layout & fields</button>
         </DocumentPreviewToolbar>
 
+        {layoutMode&&<div className="tuning-toolbar no-print"><span>Drag the logo or green margins. Select text to resize its block. Values are in millimetres.</span><button type="button" disabled={!layoutHistoryCounts.undo} onClick={undoLayout}>Undo layout</button><button type="button" disabled={!layoutHistoryCounts.redo} onClick={redoLayout}>Redo layout</button><button type="button" onClick={()=>setLayoutMode(false)}>Finish tuning</button></div>}
+
         {statusMessage && <div className="document-message document-editor-status no-print" role="status" aria-live="polite"><Info size={15}/><span>{statusMessage}</span></div>}
 
         <div className="document-editor-layout">
@@ -1891,6 +1938,8 @@ const TemplateEditor =
 
           <aside id="document-template-settings" className="document-sidebar no-print" aria-label="Template settings">
             <button type="button" className="document-sidebar-close" onClick={() => setSidebarOpen(false)}>Layout & fields<X size={17}/></button>
+
+            {layoutMode&&<EditorSection title="On-page layout"><PageTuningControls template={template} viewportRef={canvasRef} onEdit={editLayout} onMessage={showMessage}/></EditorSection>}
 
             {overflowList.length >
               0 && (
@@ -2369,6 +2418,7 @@ const TemplateEditor =
                     </span>
 
                   </div>
+                  <BlockTuningControls block={selectedLocation.block} config={template.styleConfig} onEdit={editLayout}/>
 
                   <div className="editor-actions two-columns">
 
@@ -2677,8 +2727,15 @@ const TemplateEditor =
                 template
               }
               editMode={
-                editMode
+                editMode && !layoutMode
               }
+              layoutMode={layoutMode && editMode}
+              tuningSelection={tuningSelection}
+              onTuningSelect={(kind,pageId,blockId)=>{setTuningSelection({kind,pageId});if(kind==='block')setSelectedBlockId(blockId);else if(kind!=='margin')setSelectedBlockId(null);}}
+              onTuningStyleChange={applyTuningStyle}
+              onBlockLayoutChange={applyBlockLayout}
+              onLayoutBegin={beginLayout}
+              onLayoutEnd={endLayout}
               selectedBlockId={
                 selectedBlockId
               }
