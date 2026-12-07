@@ -17,7 +17,6 @@ const DASHBOARD_CONFIGS = {
     'tsiBdrDisplay': { title: 'TSI - BDM Openings' } 
 };
 
-const LOGO_URL = "https://vmsdashboardea.blob.core.windows.net/images/Company_logo.png?sp=r&st=2026-03-17T13:15:01Z&se=2027-12-30T21:30:01Z&sv=2024-11-04&sr=b&sig=dAq1%2Bxrcn0KMYfrH%2F9OtOfQUZNqrxdZvGwoNFZfcyFY%3D";
 
 // --- Premium SVG Icons Library ---
 const Icons = {
@@ -69,13 +68,14 @@ const DropdownItem = memo(({ label, target, onClick, isDestructive, icon: Icon }
     return (
         <button 
             type="button" 
+            role="menuitem"
             onClick={handleClick} 
-            className={`w-full group flex items-center gap-3 px-3.5 py-2.5 text-[13px] font-bold rounded-lg transition-colors ${isDestructive ? 'text-red-600 hover:bg-red-50' : 'text-slate-700 hover:bg-slate-50 hover:text-blue-700'}`}
+            className={`w-full text-left group flex items-center gap-3 px-3.5 py-2.5 text-[13px] font-bold rounded-lg transition-colors ${isDestructive ? 'text-red-600 hover:bg-red-50' : 'text-slate-700 hover:bg-slate-50 hover:text-blue-700'}`}
         >
             {Icon && (
                 <Icon className={`w-4 h-4 shrink-0 transition-colors ${isDestructive ? 'text-red-400 group-hover:text-red-600' : 'text-slate-400 group-hover:text-blue-600'}`} />
             )}
-            <span className="truncate">{label}</span>
+            <span className="whitespace-normal leading-5">{label}</span>
         </button>
     );
 });
@@ -142,7 +142,7 @@ const TopNav = () => {
             }
             prevNotifLengthRef.current = newNotifs.length;
             setNotifications(newNotifs); 
-        } catch (err) {}
+        } catch { /* Keep the last loaded notifications until the next refresh. */ }
     }, [user?.userIdentifier]);
 
     const fetchUnreadMessages = useCallback(async () => {
@@ -157,7 +157,7 @@ const TopNav = () => {
                 prevMsgCountRef.current = count;
                 setUnreadMessagesCount(count);
             }
-        } catch (err) {}
+        } catch { /* Keep the last loaded message count until the next refresh. */ }
     }, [user?.userIdentifier, permissions?.canMessage]);
 
     useEffect(() => {
@@ -175,10 +175,8 @@ const TopNav = () => {
             setNotifications([]); 
             prevNotifLengthRef.current = 0;
             await apiService.markNotificationsAsRead(idsToMark, user.userIdentifier);
-        } catch (err) { fetchNotifications(); }
+        } catch { fetchNotifications(); }
     };
-
-    if (!user || !permissions) return null;
 
     // --- Dynamic Permission Groups ---
     const canSeeAdmin = permissions.canAccessAdmin;
@@ -226,9 +224,9 @@ const TopNav = () => {
                 routes.push({ label: 'Create MSA/WO', category: 'Documents & Reports', target: 'create-msa-wo' });
                 routes.push({ label: 'MSA/WO Dashboard', category: 'Documents & Reports', target: 'msa-wo-dashboard' });
                 routes.push({ label: 'MSA Template Editor', category: 'Documents & Reports', target: 'msa-template-editor' });
-                routes.push({ label: 'Create Referral Agreement', category: 'Referral Agreements', target: 'create-referral-agreement' });
-                routes.push({ label: 'Referral Agreements Dashboard', category: 'Referral Agreements', target: 'referral-agreements' });
-                routes.push({ label: 'Referral Template Editor', category: 'Referral Agreements', target: 'referral-template-editor' });
+                routes.push({ label: 'Create Referral Agreement', category: 'Documents & Reports', target: 'create-referral-agreement' });
+                routes.push({ label: 'Referral Agreements Dashboard', category: 'Documents & Reports', target: 'referral-agreements' });
+                routes.push({ label: 'Referral Template Editor', category: 'Documents & Reports', target: 'referral-template-editor' });
             }
             if (permissions.canManageOfferLetters) {
                 routes.push({ label: 'Create Offer Letter', category: 'Documents & Reports', target: 'create-offer-letter' });
@@ -258,6 +256,8 @@ const TopNav = () => {
         );
     }, [searchQuery, searchableRoutes]);
 
+    if (!user || !permissions) return null;
+
     return (
         <header className="sticky top-0 z-50 w-full border-b border-slate-200/80 bg-white/90 backdrop-blur-2xl shadow-sm text-left">
             <div className="max-w-[1800px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -265,7 +265,7 @@ const TopNav = () => {
                     
                     {/* --- 1. Old School Brand Logo --- */}
                     <div className="flex flex-col items-center cursor-pointer group shrink-0" onClick={() => handleNav('home')}>
-                        <img src={LOGO_URL} alt="Taproot Logo" className="h-10 w-auto object-contain mb-0.5" />
+                        <img src="/logo.png" alt="Taproot Logo" className="h-8 w-auto max-w-[168px] object-contain mb-1" />
                         <h1 className="text-[9px] font-black tracking-[0.15em] text-slate-900 uppercase leading-none">Vendor Management Portal</h1>
                         <div className="w-6 h-[2px] bg-blue-600 mt-1 rounded-full group-hover:w-full transition-all duration-300" />
                     </div>
@@ -366,14 +366,14 @@ const TopNav = () => {
 
                         {/* --- ENTERPRISE DOCS & REPORTS DROPDOWN (Dual Column Layout) --- */}
                         {showDocsReports && canSeeDocs && (
-                            <Dropdown align="left" trigger={
-                                <button className={triggerClass(['msa-wo-dashboard', 'offer-letter-dashboard', 'create-msa-wo-vendor-company', 'manage-msa-wo-vendor-companies', 'create-msa-wo', 'create-offer-letter', 'msa-template-editor', 'offer-template-editor'])}>
+                            <Dropdown align="right" trigger={
+                                <button className={triggerClass(['msa-wo-dashboard', 'offer-letter-dashboard', 'create-msa-wo-vendor-company', 'manage-msa-wo-vendor-companies', 'create-msa-wo', 'create-offer-letter', 'msa-template-editor', 'offer-template-editor', 'create-referral-agreement', 'referral-agreements', 'referral-template-editor'])}>
                                     Docs & Reports <Icons.ChevronDown className="text-slate-400" />
                                 </button>
                             }>
-                                <div className="w-[460px] p-4 bg-white rounded-2xl border border-slate-200 shadow-2xl flex gap-6 text-left max-h-[85vh] overflow-y-auto custom-scrollbar">
+                                <div className={`${permissions.canManageMSAWO ? permissions.canManageOfferLetters ? 'w-[720px] grid-cols-3' : 'w-[500px] grid-cols-2' : 'w-[260px] grid-cols-1'} max-w-[calc(100vw-32px)] p-4 bg-white rounded-2xl border border-slate-200 shadow-2xl grid gap-3 text-left max-h-[80vh] overflow-y-auto custom-scrollbar`} aria-label="Docs & Reports navigation">
                                     {permissions.canManageMSAWO && (
-                                        <div className="flex-1 flex flex-col gap-0.5">
+                                        <div className="min-w-0 flex flex-col gap-0.5 rounded-xl bg-slate-50/70 p-1">
                                             <div className="px-3.5 py-1 text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">MSA & WO</div>
                                             <DropdownItem icon={Icons.Store} label="Create Vendor" target="create-msa-wo-vendor-company" onClick={handleNav} />
                                             <DropdownItem icon={Icons.Store} label="Manage Vendors" target="manage-msa-wo-vendor-companies" onClick={handleNav} />
@@ -382,11 +382,19 @@ const TopNav = () => {
                                             <DropdownItem icon={Icons.Layout} label="MSA Template Editor" target="msa-template-editor" onClick={handleNav} />
                                         </div>
                                     )}
+
+                                    {permissions.canManageMSAWO && (
+                                        <div className="min-w-0 flex flex-col gap-0.5 rounded-xl bg-blue-50/60 p-1">
+                                            <div className="px-3.5 py-1 text-[10px] font-black text-blue-600 uppercase tracking-widest mb-1">Referral Agreements + PO</div>
+                                            <DropdownItem icon={Icons.FileSignature} label="Create Referral Agreement" target="create-referral-agreement" onClick={handleNav} />
+                                            <DropdownItem icon={Icons.FileText} label="Referral Dashboard" target="referral-agreements" onClick={handleNav} />
+                                            <DropdownItem icon={Icons.Layout} label="Referral Template Editor" target="referral-template-editor" onClick={handleNav} />
+                                        </div>
+                                    )}
                                     
                                     {permissions.canManageOfferLetters && (
                                         <>
-                                            {permissions.canManageMSAWO && <div className="w-px bg-slate-100 self-stretch" />}
-                                            <div className="w-44 shrink-0 flex flex-col gap-0.5">
+                                            <div className="min-w-0 flex flex-col gap-0.5 rounded-xl bg-slate-50/70 p-1">
                                                 <div className="px-3.5 py-1 text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Offer Letter</div>
                                                 <DropdownItem icon={Icons.FileSignature} label="Create Letter" target="create-offer-letter" onClick={handleNav} />
                                                 <DropdownItem icon={Icons.FileText} label="Offer Letters Dashboard" target="offer-letter-dashboard" onClick={handleNav} />
@@ -421,7 +429,7 @@ const TopNav = () => {
                     </nav>
 
                     {/* --- 3. Live Functional Search Bar --- */}
-                    <div className="hidden md:block relative z-50 ml-auto xl:ml-4" ref={searchRef}>
+                    <div className="hidden md:block xl:hidden 2xl:block relative z-50 ml-auto xl:ml-4" ref={searchRef}>
                         <div className="relative group">
                             <Icons.Search className="absolute left-3.5 top-2.5 w-4 h-4 text-slate-400 group-focus-within:text-blue-600 transition-colors" />
                             <input 
@@ -466,7 +474,7 @@ const TopNav = () => {
                     <div className="flex items-center gap-1.5 shrink-0 text-left">
                         
                         {permissions.canMessage && (
-                            <button onClick={() => handleNav('messages')} className="relative p-2.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-blue-600 transition-colors focus:outline-none">
+                            <button type="button" aria-label="Open messages" onClick={() => handleNav('messages')} className="relative p-2.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-blue-600 transition-colors focus:outline-none">
                                 <Icons.Message className="w-5 h-5" />
                                 {unreadMessagesCount > 0 && (
                                     <span className="absolute top-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-blue-600 text-[9px] font-black text-white ring-2 ring-white animate-pulse">
@@ -477,7 +485,7 @@ const TopNav = () => {
                         )}
 
                         <Dropdown trigger={
-                            <button type="button" className="relative p-2.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-blue-600 transition-colors focus:outline-none">
+                            <button type="button" aria-label="Notifications" className="relative p-2.5 rounded-full text-slate-500 hover:bg-slate-100 hover:text-blue-600 transition-colors focus:outline-none">
                                 <Icons.Bell className="w-5 h-5" />
                                 {notifications.length > 0 && (
                                     <span className="absolute top-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-500 text-[9px] font-black text-white ring-2 ring-white">
@@ -513,15 +521,15 @@ const TopNav = () => {
 
                         {/* Profile Dropdown */}
                         <Dropdown trigger={
-                             <button type="button" className="flex items-center gap-2.5 p-1 pr-3 hover:bg-slate-50 rounded-full transition-colors group border border-transparent hover:border-slate-200">
+                             <button type="button" aria-label="Open profile menu" className="flex items-center gap-2.5 p-1 pr-3 hover:bg-slate-50 rounded-full transition-colors group border border-transparent hover:border-slate-200">
                                 <div className="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow-sm group-hover:bg-blue-700 transition-colors">
                                     {user?.userName ? String(user.userName).charAt(0).toUpperCase() : 'U'}
                                 </div>
-                                <div className="hidden md:flex flex-col items-start text-left">
+                                <div className="hidden 2xl:flex flex-col items-start text-left">
                                     <span className="text-[13px] font-bold text-slate-800 leading-none group-hover:text-blue-600">{user?.userName || 'User'}</span>
                                     <span className="text-[10px] font-bold text-slate-400 mt-1 uppercase tracking-widest">{user?.userRole || 'Role'}</span>
                                 </div>
-                                <Icons.ChevronDown className="hidden md:block h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 ml-1" />
+                                <Icons.ChevronDown className="hidden 2xl:block h-3.5 w-3.5 text-slate-400 group-hover:text-slate-600 ml-1" />
                             </button>
                         }>
                             <div className="w-64 py-2 bg-white rounded-xl border border-slate-200 shadow-xl text-left">
@@ -537,6 +545,10 @@ const TopNav = () => {
 
                         {/* Mobile Menu Hamburger */}
                         <button 
+                            type="button"
+                            aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                            aria-expanded={isMobileMenuOpen}
+                            aria-controls="mobile-portal-navigation"
                             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} 
                             className="xl:hidden p-2 rounded-xl text-slate-500 hover:bg-slate-100 focus:outline-none transition-colors ml-1"
                         >
@@ -548,7 +560,7 @@ const TopNav = () => {
 
             {/* --- 5. Mobile Full-Screen Grouped Menu --- */}
             {isMobileMenuOpen && (
-                <div className="xl:hidden absolute top-[72px] left-0 w-full bg-white shadow-2xl border-t border-slate-100 z-50 max-h-[calc(100vh-72px)] overflow-y-auto">
+                <div id="mobile-portal-navigation" className="xl:hidden absolute top-[72px] left-0 w-full bg-white shadow-2xl border-t border-slate-100 z-50 max-h-[calc(100vh-72px)] overflow-y-auto">
                     <div className="px-4 py-4 space-y-1 text-left">
                         
                         {/* Mobile Search */}
@@ -635,6 +647,10 @@ const TopNav = () => {
                                         <button onClick={() => handleNav('msa-template-editor')} className="w-full text-left px-4 py-2.5 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-2">
                                             <Icons.Layout className="w-4 h-4"/> MSA Template Editor
                                         </button>
+                                        <div className="px-4 pt-4 pb-1 text-[10px] font-black text-blue-600 uppercase tracking-widest">Referral Agreements + PO</div>
+                                        <button onClick={() => handleNav('create-referral-agreement')} className="w-full text-left px-4 py-2.5 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-2"><Icons.FileSignature className="w-4 h-4"/> Create Referral Agreement</button>
+                                        <button onClick={() => handleNav('referral-agreements')} className="w-full text-left px-4 py-2.5 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-2"><Icons.FileText className="w-4 h-4"/> Referral Dashboard</button>
+                                        <button onClick={() => handleNav('referral-template-editor')} className="w-full text-left px-4 py-2.5 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-2"><Icons.Layout className="w-4 h-4"/> Referral Template Editor</button>
                                     </>
                                 )}
                                 {permissions.canManageOfferLetters && (
@@ -645,6 +661,7 @@ const TopNav = () => {
                                         <button onClick={() => handleNav('offer-letter-dashboard')} className="w-full text-left px-4 py-2.5 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-2">
                                             <Icons.FileText className="w-4 h-4"/> Offer Letters Dashboard
                                         </button>
+                                        <button onClick={() => handleNav('offer-template-editor')} className="w-full text-left px-4 py-2.5 rounded-xl text-[13px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-2"><Icons.Layout className="w-4 h-4"/> Offer Template Editor</button>
                                     </>
                                 )}
                             </div>

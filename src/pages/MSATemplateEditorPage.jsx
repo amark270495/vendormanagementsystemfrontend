@@ -31,6 +31,8 @@ import { installPrintPageSize } from '../components/msa-wo/printPageSize';
 import { repairImportedSigningAreas } from '../components/msa-wo/signingTemplateBlocks';
 import { DocumentLayoutControls, DocumentLineControls } from '../components/msa-wo/DocumentLayoutControls';
 import { documentLineHtml, readDocumentLine } from '../components/msa-wo/documentLineStyles';
+import DocumentPreviewToolbar from '../components/msa-wo/DocumentPreviewToolbar';
+import { Info, Settings2, X } from 'lucide-react';
 
 const FONT_OPTIONS = [
   'Calibri, "Segoe UI", Arial, sans-serif',
@@ -129,6 +131,13 @@ const TemplateEditor =
     const [remoteETag, setRemoteETag] = useState(null);
     const [remoteLoading, setRemoteLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+    const canvasRef = useRef(null);
+    useEffect(() => {
+      const onKeyDown = event => { if (event.key === 'Escape') setSidebarOpen(false); };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
 
 
     const activeEditableRef =
@@ -1318,13 +1327,15 @@ const TemplateEditor =
     if (remoteLoading) return <div className="p-8">Loading document templates...</div>;
 
     return (
-      <div className="msa-editor-app" data-template-family={templateKind}>
+      <div className="msa-editor-app document-editor-workspace" data-template-family={templateKind} data-sidebar-open={sidebarOpen}>
 
         <div className="wysiwyg-topbar no-print">
 
           <div className="wysiwyg-topbar-left">
 
             <div>
+
+              <p className="document-eyebrow">Docs & Reports / {templateKind === 'referral' ? 'Referral Agreements + PO' : templateKind === 'offer' ? 'Offer Letters' : 'MSA & Work Orders'}</p>
 
               <div className="wysiwyg-editor-name">
                 Document Template Editor
@@ -1869,17 +1880,17 @@ const TemplateEditor =
 
         </div>
 
+        <DocumentPreviewToolbar viewportRef={canvasRef} pageCount={template.pages.filter(page => !['MSA','WO'].includes(template.packageMode) || page.part === template.packageMode).length} pageWidth={template.styleConfig.pageWidth || 210}>
+          <button type="button" className="document-sidebar-toggle" aria-expanded={sidebarOpen} aria-controls="document-template-settings" onClick={() => setSidebarOpen(value => !value)}><Settings2 size={15}/>Layout & fields</button>
+        </DocumentPreviewToolbar>
+
+        {statusMessage && <div className="document-message document-editor-status no-print" role="status" aria-live="polite"><Info size={15}/><span>{statusMessage}</span></div>}
+
         <div className="document-editor-layout">
+          {sidebarOpen && <button className="document-sidebar-backdrop no-print" type="button" aria-label="Close template settings" onClick={() => setSidebarOpen(false)} />}
 
-          <aside className="document-sidebar no-print">
-
-            {statusMessage && (
-              <div className="editor-success-message">
-                {
-                  statusMessage
-                }
-              </div>
-            )}
+          <aside id="document-template-settings" className="document-sidebar no-print" aria-label="Template settings">
+            <button type="button" className="document-sidebar-close" onClick={() => setSidebarOpen(false)}>Layout & fields<X size={17}/></button>
 
             {overflowList.length >
               0 && (
@@ -2659,7 +2670,7 @@ const TemplateEditor =
 
           </aside>
 
-          <main className="document-canvas">
+          <main className="document-canvas" ref={canvasRef} aria-label="Document canvas">
 
             <MSATemplatePages
               template={

@@ -1,0 +1,154 @@
+/* Portal controls only. Contract typography and signing geometry stay in MSADocumentStyles. */
+.document-workspace, .document-editor-workspace { --workspace-ink: #17243d; --workspace-muted: #64748b; --workspace-border: #e2e8f0; --workspace-accent: #2563eb; }
+.document-workspace { max-width: 1680px; margin: 0 auto; color: var(--workspace-ink); }
+.document-workspace-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+.document-workspace-title { display: flex; align-items: center; gap: 15px; min-width: 0; }
+.document-title-icon { display: grid; place-items: center; width: 52px; height: 52px; flex: 0 0 52px; border: 1px solid #dbeafe; border-radius: 15px; background: #eff6ff; color: #2563eb; }
+.document-workspace .document-eyebrow, .document-editor-workspace .document-eyebrow { margin: 0 0 5px; color: #64748b; font-size: 10px; font-weight: 750; letter-spacing: .11em; line-height: 1.5; text-transform: uppercase; }
+.document-workspace-header h1 { font-size: clamp(23px, 2.2vw, 30px); letter-spacing: -.035em; line-height: 1.2; font-weight: 750; margin: 0 0 7px; color: #17243d; }
+.document-workspace-header p:last-child { margin: 0; font-size: 13px; line-height: 1.5; color: #64748b; }
+.document-header-actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+.document-workspace.referral-create-page button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #334155; padding: 8px 12px; font: inherit; font-size: 12px; font-weight: 650; transition: background .15s, border-color .15s, box-shadow .15s; }
+.document-workspace.referral-create-page button:hover { background: #f8fafc; border-color: #cbd5e1; }
+.document-workspace.referral-create-page button:disabled, .document-preview-controls button:disabled { opacity: .45; cursor: not-allowed; }
+.document-workspace.referral-create-page button.document-button-primary { background: #2563eb; border-color: #2563eb; color: #fff; box-shadow: 0 3px 8px #2563eb1c; }
+.document-workspace.referral-create-page button.document-button-primary:hover { background: #1d4ed8; border-color: #1d4ed8; }
+.document-workspace button:focus-visible, .document-workspace input:focus-visible, .document-workspace select:focus-visible, .document-workspace textarea:focus-visible, .document-editor-workspace button:focus-visible, .document-editor-workspace select:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.document-message { display: flex; align-items: flex-start; gap: 10px; padding: 13px 15px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1e40af; border-radius: 10px; margin: 0 0 18px; font-size: 12px; line-height: 1.6; }
+.document-message:empty { display: none; }
+.document-message > svg { flex: 0 0 auto; margin-top: 2px; }
+.document-message > span { flex: 1; }
+.document-message button { margin-left: auto; white-space: nowrap; }
+.document-message-error { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+.document-status-badge { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #fde68a; border-radius: 6px; padding: 4px 7px; font-size: 10px; font-weight: 700; line-height: 1.2; white-space: nowrap; background: #fffbeb; color: #92400e; vertical-align: middle; }
+.document-status-badge.is-signed { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.document-status-badge.is-review { border-color: #bfdbfe; background: #eff6ff; color: #1d4ed8; }
+.document-status-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+
+/* Creation workspace. */
+.document-workspace .referral-progress { display: flex; align-items: center; gap: 14px; padding: 13px 18px; margin-bottom: 22px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+.document-workspace .referral-progress button { border: 0; background: transparent; padding: 0 8px 0 0; min-height: 32px; color: #334155; }
+.referral-progress button > span { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid #cbd5e1; border-radius: 50%; color: #64748b; font-size: 11px; }
+.referral-progress button small { margin-left: 3px; color: #64748b; font-size: 10px; font-weight: 500; }
+.referral-progress button.is-complete > span { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.referral-progress-count { margin-left: auto; font-size: 11px; color: #64748b; }
+.document-workspace .referral-create-layout { display: grid; grid-template-columns: 370px minmax(0, 1fr); gap: 24px; align-items: start; }
+.document-workspace .referral-details { min-width: 0; padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 2px 8px #0f172a04; }
+.referral-form-intro { padding: 22px 22px 15px; }
+.document-workspace .referral-form-intro p { margin: 0 0 8px; color: #64748b; font-size: 12px; line-height: 1.6; }
+.document-required-hint { color: #64748b; font-size: 10px; }
+.document-workspace .referral-template-picker { margin: 0; padding: 0 22px 20px; }
+.referral-form-section { padding: 22px; border-top: 1px solid #edf2f7; scroll-margin-top: 90px; }
+.referral-section-heading { display: flex; align-items: flex-start; gap: 11px; margin-bottom: 22px; }
+.referral-section-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc; color: #475569; }
+.document-workspace .referral-section-heading h2 { font-size: 14px; font-weight: 750; color: #17243d; margin: 0 0 4px; line-height: 1.4; }
+.document-workspace .referral-section-heading p { margin: 0; font-size: 11px; line-height: 1.5; color: #64748b; }
+.document-workspace .referral-form-field { color: #334155; font-size: 11px; font-weight: 650; margin-bottom: 17px; }
+.document-workspace .referral-form-field input, .document-workspace .referral-form-field select, .document-workspace .referral-form-field textarea { font-size: 12px; font-weight: 450; line-height: 1.5; min-height: 40px; border-color: #dbe2eb; border-radius: 7px; padding: 9px 10px; color: #17243d; transition: box-shadow .15s, border-color .15s; }
+.document-workspace .referral-form-field input:focus, .document-workspace .referral-form-field select:focus, .document-workspace .referral-form-field textarea:focus { outline: 0; border-color: #60a5fa; box-shadow: 0 0 0 3px #dbeafe; }
+.referral-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.referral-vendor-picker { padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; margin-bottom: 20px; }
+.document-workspace .referral-vendor-picker .referral-form-field { margin-bottom: 8px; }
+.document-workspace .referral-vendor-picker p { margin: 0; color: #64748b; font-size: 10px; line-height: 1.6; }
+.referral-signatory-card { display: flex; flex-direction: column; gap: 4px; padding: 13px 14px; margin-bottom: 19px; background: #f8fafc; border-radius: 8px; border-left: 3px solid #93c5fd; }
+.referral-signatory-card > span { color: #64748b; font-size: 10px; }
+.referral-signatory-card strong { color: #17243d; font-size: 12px; }
+.document-workspace .referral-signatory-card p { margin: 0; color: #64748b; font-size: 10px; }
+.document-workspace .referral-details details { padding-top: 15px; margin: 16px 0 0; }
+.document-workspace .referral-details summary { font-size: 11px; color: #475569; font-weight: 650; }
+.referral-submit-panel { padding: 20px 22px; border-top: 1px solid #e2e8f0; background: #fafcff; }
+.document-workspace .referral-submit-panel p { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 13px; color: #64748b; font-size: 10px; line-height: 1.5; }
+.referral-submit-panel p svg { flex: 0 0 auto; }
+.document-workspace .referral-submit-panel > button { width: 100%; min-height: 43px; font-size: 11px; }
+.referral-draft-actions { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 11px; }
+.document-workspace .referral-draft-actions button { min-height: 30px; border: 0; padding: 5px 7px; font-size: 10px; background: transparent; color: #64748b; }
+.document-workspace .referral-preview { position: sticky; top: 88px; min-width: 0; margin: 0; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px #0f172a04; }
+.document-workspace .referral-preview-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 17px 18px; margin: 0; border: 0; border-radius: 0; }
+.referral-preview-toolbar strong { display: block; color: #17243d; font-size: 12px; font-weight: 750; }
+.document-workspace .referral-preview-toolbar p { margin: 6px 0 0; font-size: 10px; }
+.document-preview-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.document-workspace .document-preview-actions button { font-size: 10px; min-height: 32px; padding: 6px 9px; }
+.document-workspace .referral-preview-scroll { padding: 24px; max-height: calc(100dvh - 330px); min-height: 430px; background: #edf0f5; border-radius: 0; overflow: auto; }
+.document-workspace .referral-template-hint { display: flex; align-items: flex-start; gap: 7px; margin: 0; padding: 12px 18px; border-top: 1px solid #e2e8f0; font-size: 10px; line-height: 1.5; }
+.referral-template-hint svg { flex: 0 0 auto; margin-top: 1px; }
+.document-workspace .referral-overflow { padding: 12px 18px; margin: 0; background: #fff7ed; font-size: 11px; }
+.referral-mobile-tabs { display: none; }
+
+/* Shared preview navigation: scaling affects screen canvases only. */
+.document-preview-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 14px; min-height: 45px; padding: 7px 14px; border-top: 1px solid #edf2f7; border-bottom: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-family: inherit; font-size: 11px; flex: 0 0 auto; }
+.document-preview-navigation, .document-preview-zoom { display: flex; align-items: center; gap: 5px; }
+.document-page-picker { display: flex; align-items: center; gap: 6px; color: #64748b; white-space: nowrap; }
+.document-page-picker select { width: 44px; border: 1px solid #e2e8f0; border-radius: 5px; background: #fff; padding: 4px; color: #334155; font-size: 11px; }
+.document-preview-zoom select { padding: 5px 4px; border: 0; background: transparent; color: #475569; font-size: 11px; max-width: 140px; }
+.document-preview-controls .document-icon-button, .document-workspace.referral-create-page .document-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 32px; min-height: 32px; padding: 5px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #64748b; }
+.document-preview-controls .document-icon-button:hover, .document-workspace.referral-create-page .document-icon-button:hover { border-color: #e2e8f0; background: #fff; color: #1d4ed8; }
+@media screen { .document-workspace .referral-preview-scroll, .document-editor-workspace .document-canvas { overflow-anchor: none; scroll-behavior: auto; }.document-workspace .referral-preview-scroll > .document-pages-shell, .document-editor-workspace .document-canvas > .document-pages-shell { zoom: var(--document-preview-scale, 1); } }
+
+/* Agreement library. */
+.referral-summary-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 17px; margin-bottom: 24px; }
+.document-workspace.referral-create-page .referral-summary-card { display: flex; align-items: flex-start; justify-content: space-between; padding: 20px; border-radius: 12px; background: #fff; text-align: left; border: 1px solid #e2e8f0; gap: 10px; }
+.document-workspace.referral-create-page .referral-summary-card.is-selected { border-color: #93c5fd; box-shadow: 0 0 0 2px #eff6ff; }
+.referral-summary-card > div > span { font-size: 12px; color: #475569; }
+.referral-summary-card strong { display: block; font-size: 28px; color: #17243d; font-weight: 750; line-height: 1.2; letter-spacing: -.04em; margin: 10px 0 8px; }
+.referral-summary-card p { margin: 0; color: #64748b; font-size: 10px; font-weight: 450; line-height: 1.5; }
+.referral-summary-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 40px; border-radius: 11px; background: #eff6ff; color: #2563eb; }
+.referral-summary-icon.pending { background: #fffbeb; color: #b45309; }.referral-summary-icon.signed { background: #ecfdf5; color: #059669; }
+.referral-records { border: 1px solid #e2e8f0; border-radius: 13px; background: #fff; box-shadow: 0 2px 9px #0f172a03; }
+.referral-records-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 23px 17px; }
+.referral-records-toolbar h2 { margin: 0 0 5px; font-size: 15px; font-weight: 750; color: #17243d; }
+.referral-records-toolbar p { margin: 0; font-size: 11px; color: #64748b; }
+.referral-records-tools { display: flex; gap: 9px; align-items: center; }
+.referral-search { display: flex; align-items: center; gap: 8px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0 11px; color: #94a3b8; width: 320px; }
+.referral-search input { min-width: 0; width: 100%; padding: 10px 0; border: 0; outline: 0; color: #334155; font-size: 11px; background: transparent; }
+.referral-search:focus-within { border-color: #60a5fa; box-shadow: 0 0 0 3px #eff6ff; }
+.document-workspace.referral-create-page .referral-search button { border: 0; padding: 0; min-height: 24px; background: transparent; color: #64748b; }
+.referral-filter-tabs { display: flex; align-items: center; gap: 19px; padding: 0 23px; border-bottom: 1px solid #e2e8f0; }
+.document-workspace.referral-create-page .referral-filter-tabs button { padding: 11px 0 13px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: #64748b; font-size: 11px; }
+.document-workspace.referral-create-page .referral-filter-tabs button.is-active { border-bottom-color: #2563eb; color: #1d4ed8; }
+.document-workspace.referral-create-page .referral-filter-tabs .referral-clear-filters { margin-left: auto; font-size: 10px; }
+.referral-table-scroll { width: 100%; overflow-x: auto; }
+.referral-table { width: 100%; min-width: 790px; border-collapse: collapse; text-align: left; font-size: 12px; }
+.referral-table th { padding: 13px 22px; border-bottom: 1px solid #edf2f7; background: #fafbfd; color: #64748b; font-size: 10px; font-weight: 650; white-space: nowrap; }
+.referral-table td { padding: 18px 22px; border-bottom: 1px solid #edf2f7; color: #475569; max-width: 280px; overflow-wrap: anywhere; }
+.referral-table tbody tr:last-child td { border-bottom: 0; }.referral-table tbody tr:hover { background: #fafcff; }
+.referral-agency-cell { display: flex; align-items: center; gap: 11px; min-width: 160px; }
+.referral-agency-avatar { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 9px; color: #64748b; font-size: 10px; font-weight: 750; }
+.referral-agency-cell strong { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 650; color: #17243d; }.referral-agency-cell div > span { color: #64748b; font-size: 10px; }
+.referral-contract { font-family: ui-monospace,SFMono-Regular,Consolas,monospace; font-size: 10px; color: #475569; }
+.referral-row-actions { display: flex; align-items: center; gap: 5px; white-space: nowrap; }.document-workspace .referral-row-actions .document-button { font-size: 10px; min-height: 32px; padding: 6px 9px; }
+.referral-action-menu { display: flex; flex-direction: column; width: 194px; padding: 6px; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 10px 40px #0f172a1f; background: #fff; }
+.referral-action-menu button { display: flex; align-items: center; gap: 9px; border: 0; border-radius: 6px; padding: 10px; text-align: left; color: #334155; font: inherit; font-size: 11px; background: #fff; }.referral-action-menu button:hover { background: #f8fafc; }.referral-action-menu button.is-destructive { color: #b91c1c; }.referral-action-menu button:disabled { opacity: .45; cursor: not-allowed; }
+.referral-pagination { display: flex; align-items: center; justify-content: space-between; padding: 13px 22px; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 10px; }.referral-pagination > div { display: flex; gap: 10px; align-items: center; }
+.referral-empty-state { display: flex; align-items: center; flex-direction: column; text-align: center; padding: 60px 24px 64px; }.referral-empty-state > span { display: grid; place-items: center; width: 68px; height: 68px; margin-bottom: 20px; background: #eff6ff; border: 1px solid #dbeafe; border-radius: 20px; color: #2563eb; }.referral-empty-state h3 { margin: 0 0 10px; font-size: 17px; color: #17243d; font-weight: 750; }.referral-empty-state p { max-width: 360px; margin: 0 0 22px; font-size: 12px; line-height: 1.7; color: #64748b; }
+.referral-loading { padding: 10px 22px; }.referral-skeleton-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 50px; padding: 22px 0; border-bottom: 1px solid #f1f5f9; }.referral-skeleton-row span { height: 14px; border-radius: 5px; background: #edf2f7; animation: document-pulse 1.5s ease-in-out infinite; }
+@keyframes document-pulse { 50% { opacity: .5; } } @keyframes document-spin { to { transform: rotate(360deg); } }.document-spin { animation: document-spin 1s linear infinite; }
+
+/* One shared editor, with a usable drawer on smaller screens. */
+.msa-editor-app.document-editor-workspace { height: calc(100dvh - 144px); min-height: 640px; border: 1px solid #dbe2eb; border-radius: 12px; box-shadow: 0 3px 14px #0f172a07; background: #f1f5f9; }
+.document-editor-workspace .wysiwyg-topbar { min-height: 76px; flex-wrap: wrap; gap: 12px; padding: 15px 18px; border-bottom-color: #e2e8f0; }
+.document-editor-workspace .wysiwyg-topbar-left { gap: 18px; }.document-editor-workspace .wysiwyg-editor-name { font-size: 16px; font-weight: 750; color: #17243d; }.document-editor-workspace .wysiwyg-editor-meta { font-size: 10px; color: #64748b; max-width: 480px; line-height: 1.6; }
+.document-editor-workspace .wysiwyg-topbar-actions { flex-wrap: wrap; gap: 6px; }.document-editor-workspace .wysiwyg-topbar-actions button { padding: 7px 9px; min-height: 32px; font-size: 10px; border-color: #dbe2eb; }.document-editor-workspace .wysiwyg-topbar-actions .publish { border-color: #2563eb; background: #2563eb; }.document-editor-workspace .wysiwyg-topbar-actions .publish:hover { background: #1d4ed8; }.document-editor-workspace .wysiwyg-topbar-actions .print { border-color: #dbe2eb; color: #334155; background: #fff; }
+.document-editor-workspace .editor-mode-switch { border-color: #dbe2eb; }.document-editor-workspace .editor-mode-switch button { font-size: 10px; padding: 8px 10px; }.document-editor-workspace .editor-mode-switch button.active { background: #eff6ff; color: #1d4ed8; }
+.document-editor-workspace .wysiwyg-toolbar { min-height: 44px; border-color: #e2e8f0; background: #fff; }.document-editor-workspace .document-preview-controls { border-top: 0; }
+.document-editor-workspace .document-editor-layout { position: relative; }.document-editor-workspace .document-sidebar { width: 310px; flex-basis: 310px; padding: 17px; border-right-color: #e2e8f0; box-shadow: none; }.document-editor-workspace .document-canvas { padding: 25px 30px 50px; background: #edf0f5; }
+.document-editor-workspace .editor-section-details summary { font-size: 12px; color: #334155; }.document-editor-workspace .editor-field { font-size: 10px; color: #475569; }.document-editor-workspace .editor-field input, .document-editor-workspace .editor-field select, .document-editor-workspace .editor-field textarea { font-size: 11px; border-color: #dbe2eb; }.document-editor-workspace .editor-button { font-size: 10px; }.document-editor-workspace .editor-muted { font-size: 10px; color: #64748b; }
+.document-editor-workspace .document-editor-status { flex: 0 0 auto; margin: 0; border-width: 0 0 1px; border-radius: 0; padding: 9px 17px; font-size: 11px; }
+.document-sidebar-toggle, .document-sidebar-close, .document-sidebar-backdrop { display: none; }
+@media screen and (max-width: 1150px) { .document-workspace .referral-create-layout { grid-template-columns: 330px minmax(0,1fr); gap: 18px; }.document-workspace-header { align-items: flex-start; }.document-header-actions { justify-content: flex-end; }.document-workspace .referral-preview-toolbar { align-items: flex-start; }.document-editor-workspace .wysiwyg-topbar-left { flex-wrap: wrap; gap: 12px; } }
+@media screen and (max-width: 900px) {
+  .document-workspace-header { flex-direction: column; gap: 16px; margin-bottom: 18px; }.document-header-actions { width: 100%; justify-content: flex-start; }.document-title-icon { width: 44px; height: 44px; flex-basis: 44px; border-radius: 12px; }.document-workspace-header h1 { font-size: 24px; }
+  .document-workspace .referral-progress { gap: 12px; padding: 12px; margin-bottom: 16px; flex-wrap: wrap; }.referral-progress button small { display: none; }.referral-progress-count { width: 100%; margin: 1px 0 0; text-align: left; }
+  .referral-mobile-tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; gap: 4px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f1f5f9; margin-bottom: 16px; }.document-workspace.referral-create-page .referral-mobile-tabs button { min-height: 38px; background: transparent; border-color: transparent; color: #64748b; }.document-workspace.referral-create-page .referral-mobile-tabs button[aria-selected="true"] { background: #fff; color: #1d4ed8; border-color: #e2e8f0; box-shadow: 0 1px 4px #0f172a08; }
+  .document-workspace .referral-create-layout { display: block; }.document-workspace[data-mobile-view="details"] .referral-preview { display: none; }.document-workspace[data-mobile-view="preview"] .referral-details { display: none; }.document-workspace .referral-preview { position: relative; top: auto; }.document-workspace .referral-preview-scroll { min-height: 300px; max-height: 70dvh; padding: 14px; }.document-workspace .referral-form-section { padding: 22px; }
+  .referral-summary-grid { gap: 10px; }.document-workspace.referral-create-page .referral-summary-card { padding: 15px; }.referral-summary-card strong { font-size: 24px; }.referral-summary-icon { width: 30px; height: 30px; flex-basis: 30px; border-radius: 8px; }.referral-summary-icon svg { width: 16px; }.referral-summary-card p { display: none; }
+  .referral-records-toolbar { padding: 18px; flex-wrap: wrap; gap: 15px; }.referral-records-tools { width: 100%; }.referral-search { width: 100%; }.referral-filter-tabs { padding: 0 18px; gap: 14px; }.referral-pagination { padding: 13px 16px; }
+  .msa-editor-app.document-editor-workspace { min-height: 650px; height: calc(100dvh - 128px); }.document-editor-workspace .wysiwyg-topbar { padding: 13px; }.document-editor-workspace .wysiwyg-topbar-actions { flex-wrap: nowrap; width: 100%; overflow-x: auto; padding-bottom: 4px; }.document-editor-workspace .wysiwyg-topbar-actions button { flex: 0 0 auto; }.document-editor-workspace .wysiwyg-editor-meta { max-width: 100%; }.document-editor-workspace .document-canvas { padding: 16px; }
+  .document-editor-workspace .document-sidebar { display: none; position: absolute; left: 0; top: 0; bottom: 0; z-index: 40; width: min(340px,calc(100% - 32px)); max-width: 100%; background: #fff; box-shadow: 10px 0 35px #0f172a1f; }.document-editor-workspace[data-sidebar-open="true"] .document-sidebar { display: block; }.document-editor-workspace .document-sidebar-close { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 4px 0 14px; margin-bottom: 12px; background: #fff; border: 0; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 700; color: #334155; }.document-editor-workspace .document-sidebar-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; border: 1px solid #dbe2eb; padding: 5px 8px; border-radius: 7px; background: #fff; color: #334155; font-size: 10px; order: -1; }.document-editor-workspace .document-sidebar-backdrop { display: block; position: absolute; inset: 0; z-index: 35; border: 0; background: #0f172a4d; }
+}
+@media screen and (max-width: 540px) {
+  .document-workspace .document-eyebrow { font-size: 9px; }.document-header-actions { gap: 7px; }.document-workspace.referral-create-page .document-header-actions button { font-size: 10px; flex: 1; padding: 8px; min-height: 40px; }.document-workspace .referral-progress { justify-content: space-between; gap: 9px; }.document-workspace .referral-progress button { font-size: 10px; gap: 5px; padding: 0; }.referral-progress-count { font-size: 10px; }.referral-progress button > span { width: 23px; height: 23px; }
+  .referral-summary-grid { gap: 7px; margin-bottom: 17px; }.document-workspace.referral-create-page .referral-summary-card { padding: 13px 10px; min-width: 0; }.referral-summary-card > div > span { font-size: 10px; line-height: 1.5; }.referral-summary-icon { display: none; }.referral-summary-card strong { margin: 10px 0 0; }.referral-filter-tabs { gap: 13px; overflow-x: auto; }.document-workspace.referral-create-page .referral-filter-tabs button { font-size: 10px; flex: 0 0 auto; }.referral-pagination { gap: 10px; flex-wrap: wrap; }.referral-pagination > div { gap: 7px; }.document-message { flex-wrap: wrap; }.document-message > span { min-width: 200px; }
+  .document-preview-controls { padding: 7px 9px; gap: 7px; }.document-preview-navigation { gap: 2px; }.document-preview-zoom { gap: 1px; }.document-preview-zoom select { max-width: 118px; font-size: 10px; }.document-editor-workspace .document-preview-controls { justify-content: flex-start; }.document-editor-workspace .document-preview-zoom { margin-left: auto; }.document-editor-workspace .wysiwyg-topbar-left { width: 100%; }.document-editor-workspace .wysiwyg-editor-meta { font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) { .document-workspace *, .document-editor-workspace *, .referral-action-menu { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+@media print { .document-workspace .referral-preview { position: static; border: 0; border-radius: 0; overflow: visible; box-shadow: none; }.document-workspace .referral-preview-scroll { max-height: none; min-height: 0; border-radius: 0; }.document-workspace .referral-create-layout { gap: 0; }.msa-editor-app.document-editor-workspace { height: auto; min-height: 0; border: 0; border-radius: 0; box-shadow: none; } }
