@@ -1701,6 +1701,11 @@
 .document-pages-shell .a4-page { width: var(--doc-page-width,210mm); height: var(--doc-page-height,297mm); min-height: var(--doc-page-height,297mm); max-height: var(--doc-page-height,297mm); }
 .document-pages-shell .page-body { height: calc(var(--doc-page-height,297mm) - var(--doc-margin-top) - var(--doc-margin-bottom)); }
 .resolved-dynamic-field { white-space: pre-wrap; }
+/* In referral paragraphs a wrapped trailing space must not hang into the margin. */
+.document-pages-shell[data-template-family="referral"] .resolved-dynamic-field {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .referral-signature-line { display: flex; align-items: flex-end; gap: 5px; margin-bottom: 2mm; }
 .referral-signature-box { display: block; flex: 1; height: 17mm; border-bottom: 1px solid #222; }
 .referral-audit-box { display: block; height: 8mm; margin-bottom: 3mm; }

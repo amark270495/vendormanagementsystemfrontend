@@ -9,6 +9,7 @@ import React, {
 import "./MSADocumentStyles.css";
 import DocumentPageTuning from './DocumentPageTuning';
 import { blockLayoutStyle } from './documentLayoutGeometry';
+import { pageBodyOverflows } from './documentOverflow';
 
 import {
   createDefaultTemplate,
@@ -323,14 +324,15 @@ const DocumentPage = ({
     if (!body) return undefined;
 
     let animationFrame;
+    let disposed = false;
 
     const checkOverflow = () => {
+      if (disposed) return;
       cancelAnimationFrame(animationFrame);
       animationFrame = requestAnimationFrame(() => {
-        if (!body) return;
-        const overflowing =
-          body.scrollHeight > body.clientHeight + 2 ||
-          body.scrollWidth > body.clientWidth + 2;
+        if (disposed || !body.clientWidth || !body.clientHeight) return;
+        const family = body.closest('.document-pages-shell')?.dataset.templateFamily;
+        const overflowing = pageBodyOverflows(body, family);
         onOverflow?.(page.id, overflowing);
       });
     };
@@ -363,6 +365,7 @@ const DocumentPage = ({
     window.addEventListener("resize", checkOverflow);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(animationFrame);
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();

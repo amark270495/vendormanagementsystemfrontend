@@ -23,6 +23,9 @@ import {
 
 import "../components/msa-wo/MSADocumentStyles.css";
 
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { overflowingPageNumbers } from '../components/msa-wo/documentOverflow';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePermissions } from '../hooks/usePermissions';
 import { createTemplateForKind, getTemplateKind, getTemplateFields, isValidTemplate, loadEditorTemplateForKind, readTemplateVersions, TEMPLATE_OPTIONS } from '../components/msa-wo/templateRegistry';
@@ -175,7 +178,7 @@ const TemplateEditor =
           if (current && initialKind==='referral' && !isCurrentReferralLayout(current)) {
             const version=Math.max(0,...result.versions.map(value=>Number(value.version)||0))+1;
             setTemplate({...createTemplateForKind('referral'),version,status:'DRAFT'});
-            setStatusMessage('Uploaded Word layout restored as a new draft. Previous saved versions are preserved; save or publish this working layout.');
+            setStatusMessage('Original referral template loaded as a new draft. Publish it after reviewing the layout.');
           }
           else if (current) setTemplate(deepCloneTemplate(current));
           else if (initialKind === 'offer') {
@@ -1068,12 +1071,36 @@ const TemplateEditor =
     };
 
     const publishTemplate = async () => {
-      if (overflowList.length || (['referral','msa'].includes(templateKind) && template.pages.length !== (templateKind === 'referral' ? 8 : 7))) {
-        showMessage('Preview the complete package and resolve page overflow before publishing.'); return;
+      if (['referral','msa'].includes(templateKind) && template.pages.length !== (templateKind === 'referral' ? 8 : 7)) {
+        showMessage('Restore the full package before publishing.');
+        return;
       }
       try {
+        if (templateKind === 'referral') {
+          // Validate all resolved pages at normal size, even from Edit or PO-only preview.
+          const host = document.createElement('div');
+          host.setAttribute('aria-hidden', 'true');
+          Object.assign(host.style, { position: 'fixed', top: '0', left: '-12000px', width: 'max-content' });
+          document.body.append(host);
+          const root = createRoot(host);
+          try {
+            flushSync(() => root.render(<MSATemplatePages template={template} packageMode="MSA_WO" />));
+            if (document.fonts?.ready) await document.fonts.ready;
+            const overflow = overflowingPageNumbers(host, 'referral');
+            if (overflow.length) {
+              showMessage('Content exceeds the margins on page ' + overflow.join(', ') + '. Adjust the layout before publishing.');
+              return;
+            }
+          } finally {
+            root.unmount();
+            host.remove();
+          }
+        } else if (overflowList.length) {
+          showMessage('Resolve page overflow before publishing.');
+          return;
+        }
         const saved = await persistTemplate(deepCloneTemplate(template),true);
-        setEditMode(false); showMessage(`Version ${saved.version} published to the server.`);
+        setEditMode(false); showMessage('Version ' + saved.version + ' published to the server.');
       } catch (error) { showMessage(error.response?.data?.message || error.message); }
     };
 
@@ -1184,7 +1211,7 @@ const TemplateEditor =
         );
 
         showMessage(
-          templateKind==='referral'?'Uploaded Word layout restored as a fresh draft. Save or publish to keep it.':'Restored master template.'
+          templateKind==='referral'?'Original referral template loaded as a new draft. Publish it after reviewing the layout.':'Restored master template.'
         );
       };
 
@@ -1333,14 +1360,23 @@ const TemplateEditor =
           () => {
             requestAnimationFrame(
               () => {
-                window.print();
+                const overflow = templateKind === 'referral' && canvasRef.current
+                  ? overflowingPageNumbers(canvasRef.current, 'referral')
+                  : [];
+                if (overflow.length) {
+                  cleanup();
+                  showMessage('Content exceeds the margins on page ' + overflow.join(', ') + '. Adjust the layout before printing.');
+                  return;
+                }
+                try { window.print(); }
+                catch { cleanup(); showMessage('The browser could not open printing.'); }
               }
             );
           }
         );
       };
 
-    const handleOverflow = (
+    const handleOverflow = useCallback((
       pageId,
       overflowing
     ) => {
@@ -1363,23 +1399,12 @@ const TemplateEditor =
           };
         }
       );
-    };
+    }, []);
 
-    const overflowList =
-      Object.entries(
-        overflowPages
-      )
-        .filter(
-          ([
-            ,
-            value,
-          ]) => value
-        )
-        .map(
-          ([
-            pageId,
-          ]) => pageId
-        );
+    const visiblePages = template.pages.filter(page =>
+      !['MSA','WO'].includes(template.packageMode) || page.part === template.packageMode
+    );
+    const overflowList = visiblePages.flatMap((page, index) => overflowPages[page.id] ? [index + 1] : []);
 
     if (remoteLoading) return <div className="p-8">Loading document templates...</div>;
 
@@ -1441,6 +1466,9 @@ const TemplateEditor =
           </div>
 
           <div className="wysiwyg-topbar-actions">
+              {templateKind === 'referral' && <button type="button" disabled={saving} onClick={() => {
+                if (window.confirm('Load the original referral template as a new draft? This replaces the open editor content.')) resetTemplate();
+              }}>Restore original template</button>}
             {templateKind !== 'offer' && <button type="button" disabled={saving} onClick={() => {
               setTemplate(current => repairImportedSigningAreas(current, true));
               setSelectedBlockId(null); setEditMode(true);

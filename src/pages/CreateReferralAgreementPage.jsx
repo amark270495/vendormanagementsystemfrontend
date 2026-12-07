@@ -8,6 +8,7 @@ import { TEMPLATE_STORAGE_KEY } from '../components/msa-wo/MSATemplateDefinition
 import { loadPublishedTemplateForKind } from '../components/msa-wo/templateRegistry';
 import { REFERRAL_TEMPLATE_ID, createReferralTemplate, getReferralPackage, REFERRAL_PACKAGE_OPTIONS } from '../components/msa-wo/ReferralTemplateDefinition';
 import { fetchPublishedTemplate, downloadWordTemplate } from '../components/msa-wo/documentTemplateClient';
+import { overflowingPageNumbers } from '../components/msa-wo/documentOverflow';
 import { generateDocumentPdf } from '../components/msa-wo/documentPdf';
 import { installPrintPageSize } from '../components/msa-wo/printPageSize';
 import DocumentPreviewToolbar from '../components/msa-wo/DocumentPreviewToolbar';
@@ -48,7 +49,8 @@ const CreateReferralAgreementPage = () => {
   const form = useRef(null);
   const documentRoot = useRef(null);
   const fileInput = useRef(null);
-  const recoveredTemplate = useRef(null);
+  const templateRequest = useRef(0);
+  const previewOverride = useRef(false);
   const [values, setValues] = useState(initialData);
   const [vendors, setVendors] = useState([]);
   const [selectedVendor, setSelectedVendor] = useState('');
@@ -56,6 +58,7 @@ const CreateReferralAgreementPage = () => {
   const [baseTemplate, setBaseTemplate] = useState(() => loadPublishedTemplateForKind('referral'));
   const [overflow, setOverflow] = useState({});
   const [creating, setCreating] = useState(false);
+  const [generationError, setGenerationError] = useState('');
   const [mobileView, setMobileView] = useState('details');
   const [vendorsLoading, setVendorsLoading] = useState(false);
   const [created, setCreated] = useState(false);
@@ -64,19 +67,32 @@ const CreateReferralAgreementPage = () => {
   const placementRequired=documentType!=='REFERRAL';
   const update = event => { const { name, value } = event.target; setValues(current => ({ ...current, [name]: value })); };
   const reloadTemplate = useCallback(async () => {
-    try { const published = await fetchPublishedTemplate('referral'); setBaseTemplate(published || loadPublishedTemplateForKind('referral')); setOverflow({}); }
-    catch { setMessage('The server template could not be loaded. Check the backend connection before creating an agreement.'); }
+    const request = ++templateRequest.current;
+    try {
+      const published = await fetchPublishedTemplate('referral');
+      if (request !== templateRequest.current) return;
+      previewOverride.current = false;
+      setBaseTemplate(published || loadPublishedTemplateForKind('referral'));
+      setGenerationError('');
+    } catch {
+      if (request === templateRequest.current) setMessage('The server template could not be loaded. Check the backend connection before creating an agreement.');
+    }
   }, []);
 
   useEffect(() => {
     if (canManageMSAWO) reloadTemplate();
+    return () => { templateRequest.current += 1; };
   }, [canManageMSAWO, reloadTemplate]);
 
   useEffect(() => {
-    const storageChanged = event => { if (event.key === TEMPLATE_STORAGE_KEY) reloadTemplate(); };
+    const refresh = () => { if (!previewOverride.current) reloadTemplate(); };
+    const storageChanged = event => { if (event.key === TEMPLATE_STORAGE_KEY) refresh(); };
     window.addEventListener('storage', storageChanged);
-    window.addEventListener('focus', reloadTemplate);
-    return () => { window.removeEventListener('storage', storageChanged); window.removeEventListener('focus', reloadTemplate); };
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('storage', storageChanged);
+      window.removeEventListener('focus', refresh);
+    };
   }, [reloadTemplate]);
 
   useEffect(() => {
@@ -128,17 +144,6 @@ const CreateReferralAgreementPage = () => {
     setOverflow(current => current[pageId] === overflowing ? current : { ...current, [pageId]: overflowing });
   }, []);
 
-  useEffect(() => {
-    if (!values.companyAddress.trim() || !overflow['referral-page-1'] || recoveredTemplate.current===baseTemplate) return;
-    const body=documentRoot.current?.querySelector('[data-page-id="referral-page-1"] .page-body');
-    if (!body || (body.scrollHeight<=body.clientHeight+2 && body.scrollWidth<=body.clientWidth+2)) return;
-    const restored=createReferralTemplate();
-    recoveredTemplate.current=restored;
-    setBaseTemplate(restored);
-    setOverflow({});
-    setMessage('The saved layout left too little space for the company address. The Word page layout has been restored for this document; your details and selected package have been kept.');
-  }, [baseTemplate, overflow, values.companyAddress]);
-
   const chooseVendor = event => {
     const index = event.target.value;
     if (!index) { setSelectedVendor(''); return; }
@@ -181,8 +186,17 @@ const CreateReferralAgreementPage = () => {
   const printDocument = async () => {
     if (!form.current.reportValidity()) return;
     if (document.fonts?.ready) await document.fonts.ready;
-    const bodies = [...documentRoot.current.querySelectorAll('.page-body')];
-    if (bodies.length !== selectedPackage.pages || bodies.some(body => body.scrollHeight > body.clientHeight + 2||body.scrollWidth>body.clientWidth+2)) { setMessage(`The selected package must contain ${selectedPackage.pages} pages without overflow. Reset to the Word template or review the entered details.`); return; }
+    const root = documentRoot.current;
+    if (!root) return;
+    const pages = root.querySelectorAll('.page-body');
+    const overflow = overflowingPageNumbers(root, 'referral');
+    if (pages.length !== selectedPackage.pages || overflow.length) {
+      setGenerationError(overflow.length
+        ? 'Content exceeds the margins on page ' + overflow.join(', ') + '. Review the layout before printing.'
+        : 'The selected package must have ' + selectedPackage.pages + ' pages.');
+      return;
+    }
+    setGenerationError('');
     document.body.classList.add('msa-print-mode', 'referral-print-mode');
     const removePageSize = installPrintPageSize(renderedTemplate.styleConfig);
     const cleanup = () => { removePageSize(); document.body.classList.remove('msa-print-mode', 'referral-print-mode'); window.removeEventListener('afterprint', cleanup); };
@@ -192,7 +206,7 @@ const CreateReferralAgreementPage = () => {
 
   const createDocument = async () => {
     if (!form.current.reportValidity() || creating) return;
-    setCreating(true); setCreated(false); setMessage('Preparing the agreement and signing fields...');
+    setCreating(true); setCreated(false); setGenerationError(''); setMessage('Preparing the agreement and signing fields...');
     try {
       const generated = await generateDocumentPdf(documentRoot.current, renderedTemplate, 'referral');
       const response = await apiService.createReferralAgreement({ ...values, ...generated,
@@ -203,8 +217,11 @@ const CreateReferralAgreementPage = () => {
       if (!response.data?.success) throw new Error(response.data?.message || 'The referral agreement was not created.');
       setCreated(true);
       setMessage(response.data.message || 'Referral agreement created. Open the dashboard to view and sign it.');
-    } catch (error) { setMessage(error.response?.data?.message || error.message); }
-    finally { setCreating(false); }
+    } catch (error) {
+      const reason = error.response?.data?.message || error.message || 'The document could not be created.';
+      setGenerationError(reason);
+      setMessage(reason);
+    } finally { setCreating(false); }
   };
 
   if (!canManageMSAWO) return <div className="p-8 text-center"><h1>Access Denied</h1><p>You do not have permission to manage MSA and Work Orders.</p></div>;
@@ -213,15 +230,30 @@ const CreateReferralAgreementPage = () => {
   const completedFields = sections.flatMap(section => section.keys).filter(key => String(values[key]).trim()).length;
   const requiredCount=sections.flatMap(section=>section.keys).length;
   const overflowPageNumbers=renderedTemplate.pages.filter(page=>selectedPackage.mode==='MSA_WO'||page.part===selectedPackage.mode).map((page,index)=>overflow[page.id]?index+1:null).filter(Boolean);
-  const restoreWordLayout=()=>{const restored=createReferralTemplate();recoveredTemplate.current=restored;setBaseTemplate(restored);setOverflow({});setCreated(false);setMessage('Word page settings restored. Your entered details and selected package have been kept.');};
-  const resetToWord=()=>{if(window.confirm('Reset this form and restore the uploaded Word template? Saved document records and previous template versions are kept.')){setBaseTemplate(createReferralTemplate());setValues(initialData());setSelectedVendor('');setDocumentType('REFERRAL_PO');setOverflow({});setCreated(false);setMessage('Uploaded Word layout restored with its original page settings.');}};
+  const loadOriginalLayout = () => {
+    templateRequest.current += 1;
+    previewOverride.current = true;
+    setBaseTemplate(createReferralTemplate());
+    setOverflow({});
+    setCreated(false);
+    setGenerationError('');
+    setMessage('Original referral template loaded for this document. Your details and selected package were kept.');
+  };
+  const resetToOriginal = () => {
+    if (!window.confirm('Clear the entered details and return to the original referral template?')) return;
+    loadOriginalLayout();
+    setValues(initialData());
+    setSelectedVendor('');
+    setDocumentType('REFERRAL_PO');
+    setMessage('Form cleared. The original referral template is ready.');
+  };
   return <div className="referral-create-page document-workspace" data-mobile-view={mobileView}>
     <header className="document-workspace-header no-print">
       <div className="document-workspace-title"><span className="document-title-icon"><FileSignature size={24} aria-hidden="true" /></span><div><p className="document-eyebrow">Docs & Reports / Referral Agreements</p><h1>{documentType==='PO'?'New purchase order':'New referral agreement'}</h1><p>{selectedPackage.label}</p></div></div>
       <div className="document-header-actions"><button type="button" className="document-button" onClick={() => goTo('/referral-agreements')}><FileText size={16} />Referral dashboard</button><button type="button" className="document-button" onClick={() => goTo('/referral-template-editor')}><LayoutTemplate size={16} />Edit template / header image</button></div>
     </header>
     <div className="document-message no-print" role="status" aria-live="polite">{message && <><Info size={17} aria-hidden="true" /><span>{message}</span>{created && <button type="button" onClick={() => goTo('/referral-agreements')}>Open dashboard <ArrowUpRight size={15} /></button>}</>}</div>
-    <fieldset className="referral-package-options no-print"><legend>Choose document package</legend><div>{REFERRAL_PACKAGE_OPTIONS.map(option=><label key={option.type} className={documentType===option.type?'is-selected':''}><input type="radio" name="referral-package" aria-label={option.label} value={option.type} checked={documentType===option.type} onChange={()=>{setDocumentType(option.type);setOverflow({});setCreated(false);}}/><span><strong>{option.label}</strong><small>{option.pages} {option.pages===1?'page':'pages'} · preview, create and send</small></span></label>)}</div><button type="button" onClick={resetToWord}><RotateCcw size={14}/>Reset to Word template</button></fieldset>
+    <fieldset className="referral-package-options no-print"><legend>Choose document package</legend><div>{REFERRAL_PACKAGE_OPTIONS.map(option=><label key={option.type} className={documentType===option.type?'is-selected':''}><input type="radio" name="referral-package" aria-label={option.label} value={option.type} checked={documentType===option.type} onChange={()=>{setDocumentType(option.type);setOverflow({});setCreated(false);}}/><span><strong>{option.label}</strong><small>{option.pages} {option.pages===1?'page':'pages'} · preview, create and send</small></span></label>)}</div><button type="button" onClick={resetToOriginal}><RotateCcw size={14}/>Reset form and template</button></fieldset>
     <div className="referral-progress no-print" aria-label="Agreement details progress">{sections.map((section,index) => {
       const done = section.keys.every(key => String(values[key]).trim());
       return <button type="button" key={section.id} className={done ? 'is-complete' : ''} onClick={() => { setMobileView('details'); requestAnimationFrame(() => document.getElementById(`referral-section-${section.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}><span>{done ? <Check size={14} /> : index + 1}</span>{section.label}<small>{done ? 'Complete' : 'Details'}</small></button>;
@@ -251,15 +283,15 @@ const CreateReferralAgreementPage = () => {
           <details><summary>Optional signing dates</summary><Field name="vendorSignDate" label="Agency signing date" values={values} onChange={update} type="date" /><Field name="taprootSignDate" label="Taproot signing date" values={values} onChange={update} type="date" /><p>Leave blank until signed.</p></details>
           <details><summary>Additional agreement details</summary>{Object.entries({ state: 'State of registration', federalId: 'Federal tax ID / EIN', contractNumber: 'Contract number', typeOfServices: 'Type of services', typeOfSubcontract: 'Subcontract type' }).map(([name, label]) => <Field key={name} name={name} label={label} values={values} onChange={update} />)}</details>
         </FormSection>
-        <div className="referral-submit-panel"><p><Send size={15} aria-hidden="true" />The selected package will be sent to the agency email above.</p><button className="document-button document-button-primary" type="submit" disabled={creating} aria-busy={creating}><Send size={16} />{creating ? 'Creating agreement...' : documentType==='PO'?'Create PO & send for signing':documentType==='REFERRAL'?'Create referral agreement & send for signing':'Create agreement & send for signing'}</button><div className="referral-draft-actions"><button type="button" onClick={saveDraft}><Download size={14} />Download draft</button><button type="button" onClick={() => fileInput.current?.click()}>Load draft<Upload size={14}/></button><button type="button" onClick={() => { if (window.confirm('Clear the entered details? Download a draft first to keep them.')) { setValues(initialData()); setSelectedVendor(''); setCreated(false); } }}><RotateCcw size={14} />Clear</button></div></div>
+        <div className="referral-submit-panel">{generationError && <div className="referral-overflow" role="alert">{generationError}</div>}<p><Send size={15} aria-hidden="true" />The selected package will be sent to the agency email above.</p><button className="document-button document-button-primary" type="submit" disabled={creating} aria-busy={creating}><Send size={16} />{creating ? 'Creating agreement...' : documentType==='PO'?'Create PO & send for signing':documentType==='REFERRAL'?'Create referral agreement & send for signing':'Create agreement & send for signing'}</button><div className="referral-draft-actions"><button type="button" onClick={saveDraft}><Download size={14} />Download draft</button><button type="button" onClick={() => fileInput.current?.click()}>Load draft<Upload size={14}/></button><button type="button" onClick={() => { if (window.confirm('Clear the entered details? Download a draft first to keep them.')) { setValues(initialData()); setSelectedVendor(''); setCreated(false); } }}><RotateCcw size={14} />Clear</button></div></div>
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={loadDraft} />
       </form>
       <section className="referral-preview" aria-label="Live document preview">
-        <div className="referral-preview-toolbar no-print"><div><span className="document-eyebrow">Document preview</span><strong>{selectedPackage.label}</strong><p>{selectedPackage.pages} {selectedPackage.pages===1?'page':'pages'} · Version {baseTemplate.version} <span className={`document-status-badge ${baseTemplate.status==='ACTIVE'?'is-signed':'is-pending'}`}>{baseTemplate.status==='ACTIVE'?'Published':'Word layout'}</span></p></div><div className="document-preview-actions"><button type="button" className="document-icon-button" title="Reload published template" aria-label="Reload published template" onClick={reloadTemplate}><RotateCcw size={16}/></button><button type="button" onClick={async () => { try { await downloadWordTemplate('referral', renderedTemplate, true); } catch (error) { setMessage(error.response?.data?.message || error.message); } }}><Download size={15}/>Download filled DOCX</button><button type="button" onClick={printDocument}><FileText size={15}/>Print / save PDF</button></div></div>
+        <div className="referral-preview-toolbar no-print"><div><span className="document-eyebrow">Document preview</span><strong>{selectedPackage.label}</strong><p>{selectedPackage.pages} {selectedPackage.pages===1?'page':'pages'} · Version {baseTemplate.version} <span className={`document-status-badge ${baseTemplate.status==='ACTIVE'?'is-signed':'is-pending'}`}>{baseTemplate.status==='ACTIVE'?'Published':'Word layout'}</span></p></div><div className="document-preview-actions"><button type="button" className="document-icon-button" title="Reload published template" aria-label="Reload published template" onClick={reloadTemplate}><RotateCcw size={16}/></button><button type="button" disabled={creating} onClick={loadOriginalLayout}>Use original layout</button><button type="button" onClick={async () => { try { await downloadWordTemplate('referral', renderedTemplate, true); } catch (error) { setMessage(error.response?.data?.message || error.message); } }}><Download size={15}/>Download filled DOCX</button><button type="button" onClick={printDocument}><FileText size={15}/>Print / save PDF</button></div></div>
         <DocumentPreviewToolbar viewportRef={documentRoot} pageCount={selectedPackage.pages} pageWidth={renderedTemplate.styleConfig.pageWidth || 215.9} />
         <div className="referral-preview-scroll" ref={documentRoot}><MSATemplatePages template={renderedTemplate} editMode={false} onOverflowChange={handleOverflow} /></div>
-        {overflowPageNumbers.length>0 && <div className="no-print referral-overflow" role="alert">Page overflow detected on {overflowPageNumbers.length===1?'page':'pages'} {overflowPageNumbers.join(', ')}. Restore the Word layout or review the page settings before generating. <button type="button" onClick={restoreWordLayout}>Restore Word layout — keep details</button></div>}
-        <p className="no-print referral-template-hint"><Info size={14} aria-hidden="true"/> Review the selected {selectedPackage.pages}-page package before sending. Reset to the Word template to restore the original page settings.</p>
+        {overflowPageNumbers.length>0 && <div className="no-print referral-overflow" role="alert">Page overflow detected on {overflowPageNumbers.length===1?'page':'pages'} {overflowPageNumbers.join(', ')}. Review the page settings before generating. <button type="button" disabled={creating} onClick={loadOriginalLayout}>Use original layout and keep details</button></div>}
+        <p className="no-print referral-template-hint"><Info size={14} aria-hidden="true"/> Review the selected {selectedPackage.pages}-page package before sending. Use the original layout to return to the settings used for the first signed agreements.</p>
       </section>
     </div>
   </div>;

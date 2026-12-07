@@ -3,6 +3,7 @@ import { jsPDF } from 'jspdf';
 import { prepareSignaturePlacementFields } from './signatureFieldDecorator';
 import { buildSignaturePlacementManifest, validateSignaturePlacementManifest } from './signaturePlacement';
 import { getReferralPackage, REFERRAL_PACKAGE_OPTIONS } from './ReferralTemplateDefinition';
+import { overflowingPageNumbers } from './documentOverflow';
 
 const nextFrame = () => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
 const rect = (element, page, index) => {
@@ -29,7 +30,10 @@ export const generateDocumentPdf = async (documentRoot, template, kind='msa', op
       await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('A document image did not load.')),8000);image.onload=()=>{clearTimeout(timer);resolve();};image.onerror=()=>{clearTimeout(timer);reject(new Error('A document image could not be loaded.'));};});
     }
     await nextFrame();
-    if([...copy.querySelectorAll('.page-body')].some(body=>body.scrollHeight>body.clientHeight+2||body.scrollWidth>body.clientWidth+2))throw new Error('Document text overflows a page. Adjust the template before creating the PDF.');
+    const overflow = overflowingPageNumbers(copy, kind);
+    if (overflow.length) throw new Error(
+      `Content exceeds the page margins on page ${overflow.join(', ')}. Adjust the layout before creating the PDF.`
+    );
     if(kind==='msa'){prepareSignaturePlacementFields(copy);await nextFrame();}
     let signaturePlacementManifest=null,offerSignaturePlacement=null;
     if(kind==='msa'){
