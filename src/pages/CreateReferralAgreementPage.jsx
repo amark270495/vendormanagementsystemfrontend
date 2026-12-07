@@ -48,6 +48,7 @@ const CreateReferralAgreementPage = () => {
   const form = useRef(null);
   const documentRoot = useRef(null);
   const fileInput = useRef(null);
+  const recoveredTemplate = useRef(null);
   const [values, setValues] = useState(initialData);
   const [vendors, setVendors] = useState([]);
   const [selectedVendor, setSelectedVendor] = useState('');
@@ -113,6 +114,9 @@ const CreateReferralAgreementPage = () => {
     documentType,
     documentData: {
       ...baseTemplate.documentData, ...values,
+      // The address is inline in the Word agreement's opening paragraph.
+      // Keep the original form/record value; pasted line breaks must not add pages.
+      companyAddress: values.companyAddress.replace(/\s+/gu, ' ').trim(),
       CURRENT_DATE: dateText(localToday()), CONTRACT_NUMBER: values.contractNumber,
       agreementDate: dateText(values.agreementDate), tentativeStartDate: dateText(values.tentativeStartDate),
       vendorSignDate: dateText(values.vendorSignDate), taprootSignDate: dateText(values.taprootSignDate),
@@ -123,6 +127,17 @@ const CreateReferralAgreementPage = () => {
   const handleOverflow = useCallback((pageId, overflowing) => {
     setOverflow(current => current[pageId] === overflowing ? current : { ...current, [pageId]: overflowing });
   }, []);
+
+  useEffect(() => {
+    if (!values.companyAddress.trim() || !overflow['referral-page-1'] || recoveredTemplate.current===baseTemplate) return;
+    const body=documentRoot.current?.querySelector('[data-page-id="referral-page-1"] .page-body');
+    if (!body || (body.scrollHeight<=body.clientHeight+2 && body.scrollWidth<=body.clientWidth+2)) return;
+    const restored=createReferralTemplate();
+    recoveredTemplate.current=restored;
+    setBaseTemplate(restored);
+    setOverflow({});
+    setMessage('The saved layout left too little space for the company address. The Word page layout has been restored for this document; your details and selected package have been kept.');
+  }, [baseTemplate, overflow, values.companyAddress]);
 
   const chooseVendor = event => {
     const index = event.target.value;
@@ -197,6 +212,8 @@ const CreateReferralAgreementPage = () => {
   const sections=FORM_SECTIONS.filter(section=>placementRequired||section.id!=='placement');
   const completedFields = sections.flatMap(section => section.keys).filter(key => String(values[key]).trim()).length;
   const requiredCount=sections.flatMap(section=>section.keys).length;
+  const overflowPageNumbers=renderedTemplate.pages.filter(page=>selectedPackage.mode==='MSA_WO'||page.part===selectedPackage.mode).map((page,index)=>overflow[page.id]?index+1:null).filter(Boolean);
+  const restoreWordLayout=()=>{const restored=createReferralTemplate();recoveredTemplate.current=restored;setBaseTemplate(restored);setOverflow({});setCreated(false);setMessage('Word page settings restored. Your entered details and selected package have been kept.');};
   const resetToWord=()=>{if(window.confirm('Reset this form and restore the uploaded Word template? Saved document records and previous template versions are kept.')){setBaseTemplate(createReferralTemplate());setValues(initialData());setSelectedVendor('');setDocumentType('REFERRAL_PO');setOverflow({});setCreated(false);setMessage('Uploaded Word layout restored with its original page settings.');}};
   return <div className="referral-create-page document-workspace" data-mobile-view={mobileView}>
     <header className="document-workspace-header no-print">
@@ -241,7 +258,7 @@ const CreateReferralAgreementPage = () => {
         <div className="referral-preview-toolbar no-print"><div><span className="document-eyebrow">Document preview</span><strong>{selectedPackage.label}</strong><p>{selectedPackage.pages} {selectedPackage.pages===1?'page':'pages'} · Version {baseTemplate.version} <span className={`document-status-badge ${baseTemplate.status==='ACTIVE'?'is-signed':'is-pending'}`}>{baseTemplate.status==='ACTIVE'?'Published':'Word layout'}</span></p></div><div className="document-preview-actions"><button type="button" className="document-icon-button" title="Reload published template" aria-label="Reload published template" onClick={reloadTemplate}><RotateCcw size={16}/></button><button type="button" onClick={async () => { try { await downloadWordTemplate('referral', renderedTemplate, true); } catch (error) { setMessage(error.response?.data?.message || error.message); } }}><Download size={15}/>Download filled DOCX</button><button type="button" onClick={printDocument}><FileText size={15}/>Print / save PDF</button></div></div>
         <DocumentPreviewToolbar viewportRef={documentRoot} pageCount={selectedPackage.pages} pageWidth={renderedTemplate.styleConfig.pageWidth || 215.9} />
         <div className="referral-preview-scroll" ref={documentRoot}><MSATemplatePages template={renderedTemplate} editMode={false} onOverflowChange={handleOverflow} /></div>
-        {Object.values(overflow).some(Boolean) && <p className="no-print referral-overflow">Page overflow detected. Adjust long field values or edit the template before printing.</p>}
+        {overflowPageNumbers.length>0 && <div className="no-print referral-overflow" role="alert">Page overflow detected on {overflowPageNumbers.length===1?'page':'pages'} {overflowPageNumbers.join(', ')}. Restore the Word layout or review the page settings before generating. <button type="button" onClick={restoreWordLayout}>Restore Word layout — keep details</button></div>}
         <p className="no-print referral-template-hint"><Info size={14} aria-hidden="true"/> Review the selected {selectedPackage.pages}-page package before sending. Reset to the Word template to restore the original page settings.</p>
       </section>
     </div>
