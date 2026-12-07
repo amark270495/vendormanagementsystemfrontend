@@ -1633,6 +1633,7 @@
   white-space: pre-wrap; text-align: var(--doc-footer-alignment, center); line-height: 1.25;
 }
 .document-pages-shell[data-template-family="referral"] p.referral-content { margin: 0 0 7.5pt; }
+.document-pages-shell[data-layout-profile="referral-word-v4"] .page-body p { margin: 0; }
 .document-pages-shell[data-template-family="referral"] .clause-heading { font-weight: 700; margin-bottom: 2.25pt; }
 .document-pages-shell[data-template-family="referral"] h1.referral-content { margin: 0 0 14.25pt; text-align: center; }
 .document-pages-shell[data-template-family="referral"] .po-detail { margin-bottom: 14.25pt; }

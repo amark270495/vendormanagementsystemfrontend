@@ -1,1003 +1,251 @@
-// src/pages/CreateReferralAgreementPage.jsx
-
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Briefcase,
-  Building2,
-  CheckCircle2,
-  Download,
-  FileSignature,
-  Info,
-  LayoutTemplate,
-  Printer,
-  RotateCcw,
-  Save,
-  Send,
-} from 'lucide-react';
-import { apiService } from '../api/apiService';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
-import MSATemplatePages from '../components/msa-wo/MSATemplatePages';
-import DocumentPreviewToolbar from '../components/msa-wo/DocumentPreviewToolbar';
-import { fetchPublishedTemplate } from '../components/msa-wo/documentTemplateClient';
+import { apiService } from '../api/apiService';
+import { MSATemplatePages } from '../components/msa-wo/MSATemplatePages';
+import { TEMPLATE_STORAGE_KEY } from '../components/msa-wo/MSATemplateDefinition';
 import { loadPublishedTemplateForKind } from '../components/msa-wo/templateRegistry';
-import { REFERRAL_PACKAGE_OPTIONS } from '../components/msa-wo/ReferralTemplateDefinition';
-import { DEFAULT_DOCUMENT_DATA } from '../components/msa-wo/MSATemplateDefinition';
+import { REFERRAL_TEMPLATE_ID, createReferralTemplate, getReferralPackage, REFERRAL_PACKAGE_OPTIONS } from '../components/msa-wo/ReferralTemplateDefinition';
+import { fetchPublishedTemplate, downloadWordTemplate } from '../components/msa-wo/documentTemplateClient';
 import { generateDocumentPdf } from '../components/msa-wo/documentPdf';
 import { installPrintPageSize } from '../components/msa-wo/printPageSize';
-import '../components/msa-wo/MSADocumentStyles.css';
-import '../components/msa-wo/DocumentWorkspace.css';
+import DocumentPreviewToolbar from '../components/msa-wo/DocumentPreviewToolbar';
+import { ArrowUpRight, Building2, BriefcaseBusiness, Check, Download, FileSignature, FileText, Info, LayoutTemplate, PenLine, RotateCcw, Send, Upload } from 'lucide-react';
 
-const DRAFT_STORAGE_KEY = 'vms2_referral_agreement_create_draft_v1';
-
-const formatLongDate = (value) => {
-  if (!value) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const parsed = new Date(`${value}T00:00:00`);
-    if (!Number.isNaN(parsed.getTime())) {
-      return parsed.toLocaleDateString('en-US', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      });
-    }
-  }
-  return value;
+const localToday = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
-
-const todayIso = () => new Date().toISOString().split('T')[0];
-
-const createInitialForm = () => ({
-  vendorName: '',
-  companyAddress: '',
-  vendorEmail: '',
-  authorizedSignatureName: '',
-  authorizedPersonTitle: '',
-  state: '',
-  federalId: '',
-  agreementDate: todayIso(),
-  CONTRACT_NUMBER: `REF-${String(Date.now()).slice(-6)}`,
-  clientName: '',
-  clientLocation: '',
-  candidateName: '',
-  jobTitle: '',
-  tentativeStartDate: '',
-  rate: '',
-  perHour: 'PER HOUR',
-  net: '30',
-  vendorSignDate: '',
-  taprootSignDate: '',
+const initialData = () => ({
+  vendorName: '', companyAddress: '', state: '', federalId: '', vendorEmail: '',
+  authorizedSignatureName: '', authorizedPersonTitle: '', contractNumber: '',
+  candidateName: '', jobTitle: '', clientName: '', clientLocation: '', tentativeStartDate: '',
+  rate: '', perHour: 'PER HOUR', net: '30', typeOfServices: '', typeOfSubcontract: '',
+  agreementDate: localToday(), vendorSignDate: '', taprootSignDate: '',
 });
+const dateText = value => value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+const FORM_SECTIONS = [
+  { id: 'agency', label: 'Agency', keys: ['vendorName', 'companyAddress', 'vendorEmail', 'agreementDate'] },
+  { id: 'placement', label: 'Placement', keys: ['candidateName', 'jobTitle', 'clientName', 'clientLocation', 'rate', 'tentativeStartDate'] },
+  { id: 'signatories', label: 'Signatories', keys: ['authorizedSignatureName'] },
+];
+const FormSection = ({ id, number, title, description, icon, children }) => <section className="referral-form-section" id={`referral-section-${id}`} aria-labelledby={`referral-heading-${id}`}><div className="referral-section-heading"><span className="referral-section-icon">{React.createElement(icon, { size: 18, 'aria-hidden': true })}</span><div><span className="document-eyebrow">Section {number}</span><h2 id={`referral-heading-${id}`}>{title}</h2><p>{description}</p></div></div>{children}</section>;
+
+const Field = ({ name, label, values, onChange, required = false, type = 'text', multiline = false, children }) => (
+  <label className="referral-form-field" htmlFor={`referral-${name}`}>
+    <span>{label}{required ? ' *' : ''}</span>
+    {children ? <select id={`referral-${name}`} name={name} value={values[name]} onChange={onChange} required={required}>{children}</select> :
+      multiline ? <textarea id={`referral-${name}`} name={name} value={values[name]} onChange={onChange} required={required} maxLength={500} rows={3} /> :
+        <input id={`referral-${name}`} name={name} value={values[name]} onChange={onChange} required={required} type={type} maxLength={name === 'federalId' ? 40 : 180} min={type === 'number' ? 0 : undefined} max={type === 'number' ? 9999999.99 : undefined} step={type === 'number' ? '0.01' : undefined} />}
+  </label>
+);
 
 const CreateReferralAgreementPage = () => {
   const { user } = useAuth();
   const { canManageMSAWO = false } = usePermissions();
   const navigate = useNavigate();
-
-  const [template, setTemplate] = useState(() =>
-    loadPublishedTemplateForKind('referral')
-  );
-  const [templateLoading, setTemplateLoading] = useState(true);
-  const [packageMode, setPackageMode] = useState('MSA_WO');
-  const [formData, setFormData] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(DRAFT_STORAGE_KEY) || 'null');
-      return saved ? { ...createInitialForm(), ...saved } : createInitialForm();
-    } catch {
-      return createInitialForm();
-    }
-  });
-
+  const form = useRef(null);
+  const documentRoot = useRef(null);
+  const fileInput = useRef(null);
+  const [values, setValues] = useState(initialData);
   const [vendors, setVendors] = useState([]);
-  const [selectedVendorId, setSelectedVendorId] = useState('');
-  const [overflowPages, setOverflowPages] = useState({});
-  const [submitting, setSubmitting] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [error, setError] = useState('');
+  const [selectedVendor, setSelectedVendor] = useState('');
   const [message, setMessage] = useState('');
+  const [baseTemplate, setBaseTemplate] = useState(() => loadPublishedTemplateForKind('referral'));
+  const [overflow, setOverflow] = useState({});
+  const [creating, setCreating] = useState(false);
   const [mobileView, setMobileView] = useState('details');
-
-  const previewScrollRef = useRef(null);
-  const previewRootRef = useRef(null);
-
-  const selectedPackage = useMemo(
-    () =>
-      REFERRAL_PACKAGE_OPTIONS.find((opt) => opt.value === packageMode) ||
-      REFERRAL_PACKAGE_OPTIONS[0],
-    [packageMode]
-  );
-
-  const includesPurchaseOrder = packageMode === 'MSA_WO' || packageMode === 'WO';
-
-  // Load latest ACTIVE Referral template from server
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const active = await fetchPublishedTemplate('referral');
-        if (!cancelled && active) {
-          setTemplate(active);
-        }
-      } catch {
-        // Falls back to local published/master template
-      } finally {
-        if (!cancelled) setTemplateLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const [vendorsLoading, setVendorsLoading] = useState(false);
+  const [created, setCreated] = useState(false);
+  const [documentType,setDocumentType]=useState('REFERRAL_PO');
+  const selectedPackage=getReferralPackage(documentType);
+  const placementRequired=documentType!=='REFERRAL';
+  const update = event => { const { name, value } = event.target; setValues(current => ({ ...current, [name]: value })); };
+  const reloadTemplate = useCallback(async () => {
+    try { const published = await fetchPublishedTemplate('referral'); setBaseTemplate(published || loadPublishedTemplateForKind('referral')); setOverflow({}); }
+    catch { setMessage('The server template could not be loaded. Check the backend connection before creating an agreement.'); }
   }, []);
 
-  // Optional: load saved vendor/agency directory if available in apiService
   useEffect(() => {
+    if (canManageMSAWO) reloadTemplate();
+  }, [canManageMSAWO, reloadTemplate]);
+
+  useEffect(() => {
+    const storageChanged = event => { if (event.key === TEMPLATE_STORAGE_KEY) reloadTemplate(); };
+    window.addEventListener('storage', storageChanged);
+    window.addEventListener('focus', reloadTemplate);
+    return () => { window.removeEventListener('storage', storageChanged); window.removeEventListener('focus', reloadTemplate); };
+  }, [reloadTemplate]);
+
+  useEffect(() => {
+    if (!canManageMSAWO || !user?.userIdentifier) return undefined;
     let cancelled = false;
+    setVendorsLoading(true);
     (async () => {
       try {
-        const loader =
-          apiService.getMSAWOVendors || apiService.getVendorCompanies;
-        if (!loader) return;
-        const response = await loader();
-        const list = response?.data?.data || response?.data?.vendors || [];
-        if (!cancelled && Array.isArray(list)) {
-          setVendors(list);
-        }
+        const found = [], seen = new Set();
+        let token = null;
+        do {
+          const response = await apiService.getMSAWOVendorCompanies(user.userIdentifier, 100, token);
+          if (cancelled) return;
+          if (!response.data?.success) throw new Error('Vendor lookup failed');
+          found.push(...(Array.isArray(response.data.companies) ? response.data.companies : []));
+          token = response.data.continuationToken || response.data.nextContinuationToken || null;
+          if (token) {
+            const key = JSON.stringify(token);
+            if (seen.has(key) || seen.size >= 50) throw new Error('Vendor lookup incomplete');
+            seen.add(key);
+          }
+        } while (token);
+        setVendors(found);
       } catch {
-        // Non-blocking: user can still type agency details manually
-      }
+        if (!cancelled) setMessage('Saved vendors are unavailable. Enter the agency details manually.');
+      } finally { if (!cancelled) setVendorsLoading(false); }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    return () => { cancelled = true; };
+  }, [canManageMSAWO, user?.userIdentifier]);
 
-  const handleVendorSelect = (vendorKey) => {
-    setSelectedVendorId(vendorKey);
-    if (!vendorKey) return;
-    const found = vendors.find(
-      (v) => (v.rowKey || v.id || v.vendorName) === vendorKey
-    );
-    if (!found) return;
-    setFormData((prev) => ({
-      ...prev,
-      vendorName: found.vendorName || prev.vendorName,
-      companyAddress: found.companyAddress || prev.companyAddress,
-      vendorEmail: found.vendorEmail || prev.vendorEmail,
-      authorizedSignatureName:
-        found.authorizedSignatureName || prev.authorizedSignatureName,
-      authorizedPersonTitle:
-        found.authorizedPersonTitle || prev.authorizedPersonTitle,
-      state: found.state || prev.state,
-      federalId: found.federalId || prev.federalId,
-    }));
-  };
-
-  const handleChange = (event) => {
-    const { name, value } = event.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-    if (error) setError('');
-  };
-
-  const resolvedDocumentData = useMemo(() => {
-    const base = {
-      ...DEFAULT_DOCUMENT_DATA,
-      ...(template?.documentData || {}),
-    };
-    return {
-      ...base,
-      ...formData,
-      CURRENT_DATE:
-        formatLongDate(formData.agreementDate) || base.CURRENT_DATE,
-      agreementDate:
-        formatLongDate(formData.agreementDate) || base.agreementDate,
-      tentativeStartDate: formData.tentativeStartDate
-        ? formatLongDate(formData.tentativeStartDate)
-        : base.tentativeStartDate,
-      vendorName: formData.vendorName.trim() || base.vendorName,
-      companyAddress: formData.companyAddress.trim() || base.companyAddress,
-      vendorEmail: formData.vendorEmail.trim() || base.vendorEmail,
-      authorizedSignatureName:
-        formData.authorizedSignatureName.trim() ||
-        base.authorizedSignatureName,
-      authorizedPersonTitle:
-        formData.authorizedPersonTitle.trim() || base.authorizedPersonTitle,
-      clientName: formData.clientName.trim() || base.clientName,
-      clientLocation: formData.clientLocation.trim() || base.clientLocation,
-      candidateName: formData.candidateName.trim() || base.candidateName,
-      jobTitle: formData.jobTitle.trim() || base.jobTitle,
-      rate: formData.rate.trim() || base.rate,
-      perHour: formData.perHour || base.perHour,
-      net: formData.net || base.net,
-      vendorSignDate: formatLongDate(formData.vendorSignDate),
-      taprootSignDate: formatLongDate(formData.taprootSignDate),
-    };
-  }, [formData, template]);
-
-  const previewTemplate = useMemo(
-    () => ({
-      ...template,
-      packageMode,
-      documentData: resolvedDocumentData,
-    }),
-    [template, packageMode, resolvedDocumentData]
-  );
-
-  const visiblePages = useMemo(
-    () =>
-      (template?.pages || []).filter((page) => {
-        if (packageMode === 'MSA') return page.part === 'MSA';
-        if (packageMode === 'WO') return page.part === 'WO';
-        return true;
-      }),
-    [template, packageMode]
-  );
+  const renderedTemplate = useMemo(() => ({
+    ...baseTemplate,
+    templateFamily: 'referral',
+    packageMode: selectedPackage.mode,
+    documentType,
+    documentData: {
+      ...baseTemplate.documentData, ...values,
+      CURRENT_DATE: dateText(localToday()), CONTRACT_NUMBER: values.contractNumber,
+      agreementDate: dateText(values.agreementDate), tentativeStartDate: dateText(values.tentativeStartDate),
+      vendorSignDate: dateText(values.vendorSignDate), taprootSignDate: dateText(values.taprootSignDate),
+      rate: values.rate === '' ? '' : Number(values.rate).toFixed(2),
+    },
+  }), [baseTemplate, values, selectedPackage.mode, documentType]);
 
   const handleOverflow = useCallback((pageId, overflowing) => {
-    setOverflowPages((prev) => {
-      if (prev[pageId] === overflowing) return prev;
-      return { ...prev, [pageId]: overflowing };
-    });
+    setOverflow(current => current[pageId] === overflowing ? current : { ...current, [pageId]: overflowing });
   }, []);
 
-  const overflowList = useMemo(
-    () =>
-      Object.entries(overflowPages)
-        .filter(
-          ([pageId, isOver]) =>
-            isOver && visiblePages.some((p) => p.id === pageId)
-        )
-        .map(([pageId]) => pageId),
-    [overflowPages, visiblePages]
-  );
-
-  const agencySectionComplete = Boolean(
-    formData.vendorName.trim() &&
-      formData.companyAddress.trim() &&
-      formData.vendorEmail.trim() &&
-      formData.authorizedSignatureName.trim() &&
-      formData.authorizedPersonTitle.trim()
-  );
-
-  const agreementSectionComplete = Boolean(
-    formData.agreementDate &&
-      (!includesPurchaseOrder ||
-        (formData.clientName.trim() &&
-          formData.clientLocation.trim() &&
-          formData.candidateName.trim() &&
-          formData.jobTitle.trim() &&
-          formData.tentativeStartDate &&
-          formData.rate.trim()))
-  );
-
-  const completedSteps =
-    (agencySectionComplete ? 1 : 0) + (agreementSectionComplete ? 1 : 0);
-
-  const validateForm = () => {
-    if (!formData.vendorName.trim()) return 'Enter the Agency company name.';
-    if (!formData.companyAddress.trim()) return 'Enter the Agency address.';
-    if (!formData.vendorEmail.trim()) return 'Enter the Agency email address.';
-    if (!formData.authorizedSignatureName.trim()) {
-      return 'Enter the Agency authorized signatory name.';
-    }
-    if (!formData.authorizedPersonTitle.trim()) {
-      return 'Enter the Agency authorized signatory title.';
-    }
-    if (!formData.agreementDate) return 'Select the Agency Agreement date.';
-
-    if (includesPurchaseOrder) {
-      if (!formData.clientName.trim()) return 'Enter the Client name.';
-      if (!formData.clientLocation.trim()) return 'Enter the Client location.';
-      if (!formData.candidateName.trim()) return 'Enter the Candidate name.';
-      if (!formData.jobTitle.trim()) return 'Enter the Candidate role / job title.';
-      if (!formData.tentativeStartDate) {
-        return 'Select the tentative start date.';
-      }
-      if (!formData.rate.trim() || Number.isNaN(Number(formData.rate))) {
-        return 'Enter a valid numeric referral fee rate.';
-      }
-    }
-
-    if (overflowList.length > 0) {
-      return `Page overflow detected on ${overflowList.join(', ')}. Shorten long text or adjust the template before sending.`;
-    }
-
-    return '';
+  const chooseVendor = event => {
+    const index = event.target.value;
+    if (!index) { setSelectedVendor(''); return; }
+    if (values.vendorName && !window.confirm('Replace the agency details with this saved vendor?')) return;
+    const vendor = vendors[Number(index)];
+    if (!vendor) return;
+    const aliases = { vendorName: ['vendorName', 'vendorCompanyName'], state: ['state', 'companyStateName'], federalId: ['federalId', 'ein'], companyAddress: ['companyAddress', 'vendorCompanyAddress'], vendorEmail: ['vendorEmail', 'vendorPocEmail', 'vendorPOCMail'], authorizedSignatureName: ['authorizedSignatureName', 'vendorAuthorizedSignPersonName', 'authorizedSignPersonName'], authorizedPersonTitle: ['authorizedPersonTitle', 'vendorAuthorizedPersonTitle', 'authorizedSignPersonTitle'] };
+    const agency = Object.fromEntries(Object.entries(aliases).map(([key, names]) => [key, String(names.map(name => vendor[name]).find(value => typeof value === 'string') || '').slice(0, key === 'companyAddress' ? 500 : key === 'federalId' ? 40 : 180)]));
+    setValues(current => ({ ...current, ...agency })); setSelectedVendor(index);
   };
 
-  const handleSaveDraft = () => {
+  const saveDraft = () => {
+    const draft = { schema: 'taproot-referral-draft', version: 2, templateId: REFERRAL_TEMPLATE_ID, documentType, data: values };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'Taproot_Referral_Draft.json'; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000); setMessage('Draft downloaded. The template layout is managed in the shared template editor.');
+  };
+  const loadDraft = async event => {
+    const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
     try {
-      localStorage.setItem(
-        DRAFT_STORAGE_KEY,
-        JSON.stringify({ ...formData, packageMode })
-      );
-      setMessage('Form draft saved locally in this browser.');
-    } catch {
-      setError('Unable to save draft locally.');
-    }
+      if (file.size > 100000) throw new Error('Choose a referral draft under 100 KB.');
+      const draft = JSON.parse(await file.text());
+      if (draft.schema !== 'taproot-referral-draft' || ![1,2].includes(draft.version) || draft.templateId !== REFERRAL_TEMPLATE_ID || !draft.data || Array.isArray(draft.data) || typeof draft.data !== 'object' || !REFERRAL_PACKAGE_OPTIONS.some(option=>option.type===(draft.documentType||'REFERRAL_PO'))) throw new Error('Choose a valid Taproot referral draft.');
+      const next = initialData();
+      for (const key of Object.keys(next)) {
+        const value = draft.data[key];
+        if (value === undefined) continue;
+        if (typeof value !== 'string' || value.length > (key === 'companyAddress' ? 500 : key === 'federalId' ? 40 : 180)) throw new Error('The draft contains an invalid field.');
+        if (['agreementDate', 'tentativeStartDate', 'vendorSignDate', 'taprootSignDate'].includes(key) && value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(new Date(`${value}T00:00:00`).getTime()))) throw new Error('The draft contains an invalid date.');
+        next[key] = value;
+      }
+      if (!['PER HOUR', 'PER DAY', 'PER MONTH', 'FIXED'].includes(next.perHour) || !['15', '30', '45', '60', '90'].includes(next.net)) throw new Error('The draft contains unsupported payment options.');
+      if (hasEnteredData() && !window.confirm('Replace the entered details with this draft?')) return;
+      setValues(next); setDocumentType(draft.documentType||'REFERRAL_PO');setOverflow({});setSelectedVendor(''); setMessage('Draft loaded.');
+    } catch (error) { setMessage(error.message || 'Unable to load the draft.'); }
   };
 
-  const handleResetForm = () => {
-    if (!window.confirm('Clear all entered details and start fresh?')) return;
-    localStorage.removeItem(DRAFT_STORAGE_KEY);
-    setFormData(createInitialForm());
-    setSelectedVendorId('');
-    setPackageMode('MSA_WO');
-    setError('');
-    setMessage('Form cleared.');
-  };
-
-  const handleDownloadPreviewPdf = async () => {
-    setError('');
-    setDownloading(true);
-    try {
-      const { pdfBase64 } = await generateDocumentPdf(
-        previewRootRef.current,
-        previewTemplate,
-        'referral',
-        { packageMode }
-      );
-      const bytes = Uint8Array.from(atob(pdfBase64), (c) => c.charCodeAt(0));
-      const url = URL.createObjectURL(
-        new Blob([bytes], { type: 'application/pdf' })
-      );
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${(formData.vendorName || 'Referral').replace(/[^a-z0-9-_]+/gi, '_')}_${selectedPackage.documentType}.pdf`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) {
-      setError(err.message || 'Unable to generate PDF preview.');
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  const handlePrintPreview = () => {
-    const removePageSize = installPrintPageSize(previewTemplate.styleConfig);
-    document.body.classList.add('referral-print-mode', 'document-letter-print');
-    const cleanup = () => {
-      removePageSize();
-      document.body.classList.remove(
-        'referral-print-mode',
-        'document-letter-print'
-      );
-      window.removeEventListener('afterprint', cleanup);
-    };
+  const hasEnteredData = () => Boolean(values.vendorName || values.candidateName || values.clientName || values.companyAddress);
+  const goTo = target => { if (!hasEnteredData() || window.confirm('Leave this form? Download a draft first to keep entered details.')) navigate(target); };
+  const printDocument = async () => {
+    if (!form.current.reportValidity()) return;
+    if (document.fonts?.ready) await document.fonts.ready;
+    const bodies = [...documentRoot.current.querySelectorAll('.page-body')];
+    if (bodies.length !== selectedPackage.pages || bodies.some(body => body.scrollHeight > body.clientHeight + 2||body.scrollWidth>body.clientWidth+2)) { setMessage(`The selected package must contain ${selectedPackage.pages} pages without overflow. Reset to the Word template or review the entered details.`); return; }
+    document.body.classList.add('msa-print-mode', 'referral-print-mode');
+    const removePageSize = installPrintPageSize(renderedTemplate.styleConfig);
+    const cleanup = () => { removePageSize(); document.body.classList.remove('msa-print-mode', 'referral-print-mode'); window.removeEventListener('afterprint', cleanup); };
     window.addEventListener('afterprint', cleanup);
-    requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
+    try { window.print(); } catch { cleanup(); setMessage('The browser could not open printing.'); }
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
-    if (!canManageMSAWO || submitting) return;
-
-    setError('');
-    setMessage('');
-
-    const validationError = validateForm();
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-
-    setSubmitting(true);
+  const createDocument = async () => {
+    if (!form.current.reportValidity() || creating) return;
+    setCreating(true); setCreated(false); setMessage('Preparing the agreement and signing fields...');
     try {
-      const { pdfBase64, signaturePlacementManifest } =
-        await generateDocumentPdf(
-          previewRootRef.current,
-          previewTemplate,
-          'referral',
-          { packageMode }
-        );
-
-      const payload = {
-        ...resolvedDocumentData,
-        packageMode,
-        documentType: selectedPackage.documentType,
-        templateId: template.templateId,
-        templateVersion: template.version,
-        pdfBase64,
-        signaturePlacementManifest,
-        authenticatedUsername: user?.userIdentifier || '',
-      };
-
-      const response = await apiService.createReferralAgreement(payload);
-      if (!response?.data?.success) {
-        throw new Error(
-          response?.data?.message ||
-            'The referral agreement could not be generated and sent.'
-        );
-      }
-
-      localStorage.removeItem(DRAFT_STORAGE_KEY);
-      navigate('/referral-agreements');
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          err.message ||
-          'Failed to generate and send the referral agreement.'
-      );
-    } finally {
-      setSubmitting(false);
-    }
+      const generated = await generateDocumentPdf(documentRoot.current, renderedTemplate, 'referral');
+      const response = await apiService.createReferralAgreement({ ...values, ...generated,
+        documentType,
+        contractNumber: values.contractNumber || `Taproot-${documentType==='PO'?'PO':'Ref'}-${crypto.randomUUID().slice(0,8)}`,
+        templateId: baseTemplate.templateId, templateVersion: baseTemplate.version, templateName: baseTemplate.templateName,
+      });
+      if (!response.data?.success) throw new Error(response.data?.message || 'The referral agreement was not created.');
+      setCreated(true);
+      setMessage(response.data.message || 'Referral agreement created. Open the dashboard to view and sign it.');
+    } catch (error) { setMessage(error.response?.data?.message || error.message); }
+    finally { setCreating(false); }
   };
 
-  if (!canManageMSAWO) {
-    return (
-      <div className="p-8 text-center">
-        You do not have permission to create Referral Agreements.
-      </div>
-    );
-  }
+  if (!canManageMSAWO) return <div className="p-8 text-center"><h1>Access Denied</h1><p>You do not have permission to manage MSA and Work Orders.</p></div>;
 
-  return (
-    <div
-      className="referral-create-page document-workspace"
-      data-mobile-view={mobileView}
-    >
-      <header className="document-workspace-header">
-        <div className="document-workspace-title">
-          <span className="document-title-icon">
-            <FileSignature size={24} />
-          </span>
-          <div>
-            <p className="document-eyebrow">
-              Docs & Reports / Referral Agreements
-            </p>
-            <h1>Create Referral Agreement</h1>
-            <p>
-              Choose a document package, fill in agency and placement details,
-              and send for electronic signature.
-            </p>
-          </div>
-        </div>
-
-        <div className="document-header-actions">
-          <button
-            type="button"
-            onClick={() => navigate('/referral-agreements')}
-          >
-            <ArrowLeft size={16} />
-            Back to agreements
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/referral-template-editor')}
-          >
-            <LayoutTemplate size={16} />
-            Template editor
-          </button>
-        </div>
-      </header>
-
-      {error && (
-        <div
-          className="document-message document-message-error"
-          role="alert"
-        >
-          <Info size={17} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {message && (
-        <div className="document-message" role="status" aria-live="polite">
-          <Info size={17} />
-          <span>{message}</span>
-        </div>
-      )}
-
-      <div className="referral-progress" aria-label="Form completion progress">
-        <button
-          type="button"
-          className={agencySectionComplete ? 'is-complete' : ''}
-          onClick={() => {
-            setMobileView('details');
-            document
-              .getElementById('referral-section-agency')
-              ?.scrollIntoView({ behavior: 'smooth' });
-          }}
-        >
-          <span>{agencySectionComplete ? <CheckCircle2 size={15} /> : '1'}</span>
-          Agency & Signatory
-          <small>{agencySectionComplete ? 'Complete' : 'Required'}</small>
-        </button>
-
-        <button
-          type="button"
-          className={agreementSectionComplete ? 'is-complete' : ''}
-          onClick={() => {
-            setMobileView('details');
-            document
-              .getElementById('referral-section-po')
-              ?.scrollIntoView({ behavior: 'smooth' });
-          }}
-        >
-          <span>
-            {agreementSectionComplete ? <CheckCircle2 size={15} /> : '2'}
-          </span>
-          {includesPurchaseOrder ? 'Agreement & PO' : 'Agreement Date'}
-          <small>{agreementSectionComplete ? 'Complete' : 'Required'}</small>
-        </button>
-
-        <span className="referral-progress-count">
-          {completedSteps} of 2 sections ready · {selectedPackage.pageCount}{' '}
-          {selectedPackage.pageCount === 1 ? 'page' : 'pages'}
-        </span>
-      </div>
-
-      <div className="referral-mobile-tabs" role="tablist">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobileView === 'details'}
-          onClick={() => setMobileView('details')}
-        >
-          Agreement Details
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mobileView === 'preview'}
-          onClick={() => setMobileView('preview')}
-        >
-          Live Preview ({visiblePages.length})
-        </button>
-      </div>
-
-      <div className="referral-create-layout">
-        <form
-          className="referral-details"
-          onSubmit={handleSubmit}
-          noValidate
-        >
-          <div className="referral-form-intro">
-            <p>
-              Select which document package to generate, complete the fields
-              below, and review the live preview before sending.
-            </p>
-            <span className="document-required-hint">
-              Fields marked * are required for the selected package.
-            </span>
-          </div>
-
-          {/* 3-OPTION PACKAGE SELECTOR */}
-          <div className="referral-template-picker">
-            <label className="referral-form-field">
-              <span>Document Option *</span>
-              <select
-                aria-label="Document Option"
-                value={packageMode}
-                onChange={(event) => {
-                  setPackageMode(event.target.value);
-                  setError('');
-                }}
-              >
-                {REFERRAL_PACKAGE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="editor-muted">{selectedPackage.description}</p>
-          </div>
-
-          {/* SECTION 1: AGENCY & SIGNATORY */}
-          <section
-            id="referral-section-agency"
-            className="referral-form-section"
-          >
-            <div className="referral-section-heading">
-              <span className="referral-section-icon">
-                <Building2 size={17} />
-              </span>
-              <div>
-                <h2>Agency & Authorized Signatory</h2>
-                <p>
-                  Recipient agency details and the authorized person who will
-                  receive the signing link.
-                </p>
-              </div>
-            </div>
-
-            {vendors.length > 0 && (
-              <div className="referral-vendor-picker">
-                <label className="referral-form-field">
-                  <span>Prefill from Saved Agency / Vendor</span>
-                  <select
-                    value={selectedVendorId}
-                    onChange={(event) => handleVendorSelect(event.target.value)}
-                  >
-                    <option value="">Enter agency details manually...</option>
-                    {vendors.map((vendor) => {
-                      const key =
-                        vendor.rowKey || vendor.id || vendor.vendorName;
-                      return (
-                        <option key={key} value={key}>
-                          {vendor.vendorName}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </label>
-                <p>
-                  Selecting a saved record populates the agency fields below;
-                  you can still edit any value for this agreement.
-                </p>
-              </div>
-            )}
-
-            <label className="referral-form-field">
-              <span>Agency Legal Name *</span>
-              <input
-                type="text"
-                name="vendorName"
-                value={formData.vendorName}
-                onChange={handleChange}
-                placeholder="e.g., Acme Staffing Solutions LLC"
-                required
-              />
-            </label>
-
-            <label className="referral-form-field">
-              <span>Agency Office Address *</span>
-              <textarea
-                name="companyAddress"
-                rows={2}
-                value={formData.companyAddress}
-                onChange={handleChange}
-                placeholder="Street, Suite, City, State, ZIP"
-                required
-              />
-            </label>
-
-            <label className="referral-form-field">
-              <span>Agency Signatory Email *</span>
-              <input
-                type="email"
-                name="vendorEmail"
-                value={formData.vendorEmail}
-                onChange={handleChange}
-                placeholder="contracts@agency.com"
-                required
-              />
-            </label>
-
-            <div className="referral-field-grid">
-              <label className="referral-form-field">
-                <span>Authorized Signatory Name *</span>
-                <input
-                  type="text"
-                  name="authorizedSignatureName"
-                  value={formData.authorizedSignatureName}
-                  onChange={handleChange}
-                  placeholder="Full name"
-                  required
-                />
-              </label>
-
-              <label className="referral-form-field">
-                <span>Signatory Title *</span>
-                <input
-                  type="text"
-                  name="authorizedPersonTitle"
-                  value={formData.authorizedPersonTitle}
-                  onChange={handleChange}
-                  placeholder="e.g., President / Director"
-                  required
-                />
-              </label>
-            </div>
-
-            <div className="referral-signatory-card">
-              <span>Taproot Counter-Signatory</span>
-              <strong>Purnima Govada · Director</strong>
-              <p>Taproot Solutions Inc · Austin, TX</p>
-            </div>
-          </section>
-
-          {/* SECTION 2: AGREEMENT DATE & PURCHASE ORDER */}
-          <section id="referral-section-po" className="referral-form-section">
-            <div className="referral-section-heading">
-              <span className="referral-section-icon">
-                <Briefcase size={17} />
-              </span>
-              <div>
-                <h2>
-                  {includesPurchaseOrder
-                    ? 'Agreement & Purchase Order Terms'
-                    : 'Agency Agreement Effective Date'}
-                </h2>
-                <p>
-                  {includesPurchaseOrder
-                    ? 'Effective agreement date, referred candidate, client, and referral fee terms.'
-                    : 'Effective date for the standalone Agency Referral Agreement.'}
-                </p>
-              </div>
-            </div>
-
-            <div className="referral-field-grid">
-              <label className="referral-form-field">
-                <span>Agency Agreement Date *</span>
-                <input
-                  type="date"
-                  name="agreementDate"
-                  value={formData.agreementDate}
-                  onChange={handleChange}
-                  required
-                />
-              </label>
-
-              {includesPurchaseOrder && (
-                <label className="referral-form-field">
-                  <span>Contract / PO Reference</span>
-                  <input
-                    type="text"
-                    name="CONTRACT_NUMBER"
-                    value={formData.CONTRACT_NUMBER}
-                    onChange={handleChange}
-                    placeholder="REF-10001"
-                  />
-                </label>
-              )}
-            </div>
-
-            {includesPurchaseOrder && (
-              <>
-                <div className="referral-field-grid">
-                  <label className="referral-form-field">
-                    <span>Client Name *</span>
-                    <input
-                      type="text"
-                      name="clientName"
-                      value={formData.clientName}
-                      onChange={handleChange}
-                      placeholder="Client organization"
-                      required
-                    />
-                  </label>
-
-                  <label className="referral-form-field">
-                    <span>Client Location *</span>
-                    <input
-                      type="text"
-                      name="clientLocation"
-                      value={formData.clientLocation}
-                      onChange={handleChange}
-                      placeholder="City, State or Remote"
-                      required
-                    />
-                  </label>
-                </div>
-
-                <div className="referral-field-grid">
-                  <label className="referral-form-field">
-                    <span>Candidate Name *</span>
-                    <input
-                      type="text"
-                      name="candidateName"
-                      value={formData.candidateName}
-                      onChange={handleChange}
-                      placeholder="Referred consultant full name"
-                      required
-                    />
-                  </label>
-
-                  <label className="referral-form-field">
-                    <span>Candidate Role *</span>
-                    <input
-                      type="text"
-                      name="jobTitle"
-                      value={formData.jobTitle}
-                      onChange={handleChange}
-                      placeholder="e.g., Senior Java Developer"
-                      required
-                    />
-                  </label>
-                </div>
-
-                <div className="referral-field-grid">
-                  <label className="referral-form-field">
-                    <span>Referral Fee ($) *</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      name="rate"
-                      value={formData.rate}
-                      onChange={handleChange}
-                      placeholder="e.g., 10.00"
-                      required
-                    />
-                  </label>
-
-                  <label className="referral-form-field">
-                    <span>Rate Unit *</span>
-                    <select
-                      name="perHour"
-                      value={formData.perHour}
-                      onChange={handleChange}
-                    >
-                      <option value="PER HOUR">PER HOUR</option>
-                      <option value="PER DAY">PER DAY</option>
-                      <option value="PER MONTH">PER MONTH</option>
-                      <option value="ONE TIME">ONE TIME</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div className="referral-field-grid">
-                  <label className="referral-form-field">
-                    <span>Tentative Start Date *</span>
-                    <input
-                      type="date"
-                      name="tentativeStartDate"
-                      value={formData.tentativeStartDate}
-                      onChange={handleChange}
-                      required
-                    />
-                  </label>
-
-                  <label className="referral-form-field">
-                    <span>Payment Terms (Net Days) *</span>
-                    <select
-                      name="net"
-                      value={formData.net}
-                      onChange={handleChange}
-                    >
-                      <option value="15">Net-15</option>
-                      <option value="30">Net-30</option>
-                      <option value="45">Net-45</option>
-                      <option value="60">Net-60</option>
-                    </select>
-                  </label>
-                </div>
-              </>
-            )}
-
-            <details>
-              <summary>Optional Pre-filled Signing Dates</summary>
-              <div className="referral-field-grid">
-                <label className="referral-form-field">
-                  <span>Agency Signing Date</span>
-                  <input
-                    type="date"
-                    name="vendorSignDate"
-                    value={formData.vendorSignDate}
-                    onChange={handleChange}
-                  />
-                </label>
-                <label className="referral-form-field">
-                  <span>Taproot Signing Date</span>
-                  <input
-                    type="date"
-                    name="taprootSignDate"
-                    value={formData.taprootSignDate}
-                    onChange={handleChange}
-                  />
-                </label>
-              </div>
-            </details>
-          </section>
-
-          {/* SUBMIT PANEL */}
-          <div className="referral-submit-panel">
-            <p>
-              <Info size={14} />
-              <span>
-                Generates a {selectedPackage.pageCount}-page PDF (
-                <strong>{selectedPackage.label}</strong>) and emails a secure
-                e-signature link to{' '}
-                <strong>{formData.vendorEmail || 'the agency'}</strong>.
-              </span>
-            </p>
-
-            <button
-              type="submit"
-              className="document-button-primary"
-              disabled={submitting || templateLoading || overflowList.length > 0}
-            >
-              <Send size={15} />
-              {submitting
-                ? 'Generating & Sending...'
-                : `Generate & Send (${selectedPackage.label.replace(/^\d+\)\s*/, '')})`}
-            </button>
-
-            <div className="referral-draft-actions">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleSaveDraft}
-              >
-                <Save size={13} />
-                Save draft
-              </button>
-              <button
-                type="button"
-                disabled={submitting || downloading}
-                onClick={handleDownloadPreviewPdf}
-              >
-                <Download size={13} />
-                {downloading ? 'Preparing PDF...' : 'Download PDF'}
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleResetForm}
-              >
-                <RotateCcw size={13} />
-                Clear form
-              </button>
-            </div>
-          </div>
-        </form>
-
-        {/* LIVE DOCUMENT PREVIEW */}
-        <aside className="referral-preview" aria-label="Document preview">
-          <div className="referral-preview-toolbar">
-            <div>
-              <strong>
-                {selectedPackage.label} · {visiblePages.length}{' '}
-                {visiblePages.length === 1 ? 'Page' : 'Pages'}
-              </strong>
-              <p>
-                Template: {template.templateName} (v{template.version})
-              </p>
-            </div>
-
-            <div className="document-preview-actions">
-              <button
-                type="button"
-                disabled={downloading}
-                onClick={handleDownloadPreviewPdf}
-              >
-                <Download size={14} />
-                {downloading ? 'Generating...' : 'Export PDF'}
-              </button>
-              <button type="button" onClick={handlePrintPreview}>
-                <Printer size={14} />
-                Print
-              </button>
-            </div>
-          </div>
-
-          <DocumentPreviewToolbar
-            viewportRef={previewScrollRef}
-            pageCount={visiblePages.length}
-            pageWidth={template.styleConfig?.pageWidth || 215.9}
-          />
-
-          <div className="referral-preview-scroll" ref={previewScrollRef}>
-            <div ref={previewRootRef}>
-              <MSATemplatePages
-                template={previewTemplate}
-                packageMode={packageMode}
-                onOverflowChange={handleOverflow}
-              />
-            </div>
-          </div>
-
-          {overflowList.length > 0 && (
-            <div className="referral-overflow" role="alert">
-              Page overflow detected on {overflowList.join(', ')}. Reduce text
-              length or adjust spacing in the Template Editor before sending.
-            </div>
-          )}
-
-          <p className="referral-template-hint">
-            <Info size={14} />
-            <span>
-              Signature capture boxes are automatically mapped onto the final
-              signing page{visiblePages.length > 1 ? 's' : ''} when generated.
-            </span>
-          </p>
-        </aside>
-      </div>
+  const sections=FORM_SECTIONS.filter(section=>placementRequired||section.id!=='placement');
+  const completedFields = sections.flatMap(section => section.keys).filter(key => String(values[key]).trim()).length;
+  const requiredCount=sections.flatMap(section=>section.keys).length;
+  const resetToWord=()=>{if(window.confirm('Reset this form and restore the uploaded Word template? Saved document records and previous template versions are kept.')){setBaseTemplate(createReferralTemplate());setValues(initialData());setSelectedVendor('');setDocumentType('REFERRAL_PO');setOverflow({});setCreated(false);setMessage('Uploaded Word layout restored with its original page settings.');}};
+  return <div className="referral-create-page document-workspace" data-mobile-view={mobileView}>
+    <header className="document-workspace-header no-print">
+      <div className="document-workspace-title"><span className="document-title-icon"><FileSignature size={24} aria-hidden="true" /></span><div><p className="document-eyebrow">Docs & Reports / Referral Agreements</p><h1>{documentType==='PO'?'New purchase order':'New referral agreement'}</h1><p>{selectedPackage.label}</p></div></div>
+      <div className="document-header-actions"><button type="button" className="document-button" onClick={() => goTo('/referral-agreements')}><FileText size={16} />Referral dashboard</button><button type="button" className="document-button" onClick={() => goTo('/referral-template-editor')}><LayoutTemplate size={16} />Edit template / header image</button></div>
+    </header>
+    <div className="document-message no-print" role="status" aria-live="polite">{message && <><Info size={17} aria-hidden="true" /><span>{message}</span>{created && <button type="button" onClick={() => goTo('/referral-agreements')}>Open dashboard <ArrowUpRight size={15} /></button>}</>}</div>
+    <fieldset className="referral-package-options no-print"><legend>Choose document package</legend><div>{REFERRAL_PACKAGE_OPTIONS.map(option=><label key={option.type} className={documentType===option.type?'is-selected':''}><input type="radio" name="referral-package" aria-label={option.label} value={option.type} checked={documentType===option.type} onChange={()=>{setDocumentType(option.type);setOverflow({});setCreated(false);}}/><span><strong>{option.label}</strong><small>{option.pages} {option.pages===1?'page':'pages'} · preview, create and send</small></span></label>)}</div><button type="button" onClick={resetToWord}><RotateCcw size={14}/>Reset to Word template</button></fieldset>
+    <div className="referral-progress no-print" aria-label="Agreement details progress">{sections.map((section,index) => {
+      const done = section.keys.every(key => String(values[key]).trim());
+      return <button type="button" key={section.id} className={done ? 'is-complete' : ''} onClick={() => { setMobileView('details'); requestAnimationFrame(() => document.getElementById(`referral-section-${section.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}><span>{done ? <Check size={14} /> : index + 1}</span>{section.label}<small>{done ? 'Complete' : 'Details'}</small></button>;
+    })}<span className="referral-progress-count">{completedFields} of {requiredCount} required fields filled</span></div>
+    <div className="referral-mobile-tabs no-print" role="tablist" aria-label="Agreement workspace"><button type="button" role="tab" aria-selected={mobileView==='details'} onClick={()=>setMobileView('details')}>Agreement details</button><button type="button" role="tab" aria-selected={mobileView==='preview'} onClick={()=>setMobileView('preview')}>Document preview</button></div>
+    <div className="referral-create-layout">
+      <form ref={form} className="referral-details no-print" onSubmit={event => { event.preventDefault(); createDocument(); }} aria-label="Referral agreement details">
+        <div className="referral-form-intro"><span className="document-eyebrow">Agreement details</span><p>Complete the fields below. Your document updates as you type.</p><span className="document-required-hint">* Required field</span></div>
+        <label className="referral-form-field referral-template-picker">Document template<select aria-label="Document template" value="referral" onChange={event => { if (event.target.value === 'msa') goTo('/create-msa-wo'); }}><option value="msa">Master Services Agreement + Work Order</option><option value="referral">Agency Referral Agreement + Purchase Order</option></select></label>
+        <FormSection id="agency" number="01" title="Agency information" description="Who is referring the candidate?" icon={Building2}>
+          <div className="referral-vendor-picker"><label className="referral-form-field">Saved vendor<select aria-label="Saved vendor" value={selectedVendor} disabled={vendorsLoading} onChange={chooseVendor}><option value="">{vendorsLoading ? 'Loading saved vendors...' : 'Enter details manually'}</option>{vendors.map((vendor, index) => <option key={index} value={String(index)}>{vendor.vendorName || vendor.vendorCompanyName || 'Unnamed vendor'}</option>)}</select></label><p>Select a saved vendor to fill the agency and signatory details.</p></div>
+          <Field name="vendorName" label="Agency / vendor name" values={values} onChange={update} required />
+          <Field name="companyAddress" label="Company address" values={values} onChange={update} required multiline />
+          <Field name="vendorEmail" label="Agency email for signing" values={values} onChange={update} type="email" required />
+          <Field name="agreementDate" label="Agency agreement date" values={values} onChange={update} type="date" required />
+        </FormSection>
+        {placementRequired&&<FormSection id="placement" number="02" title="Placement & purchase order" description="Candidate, client and commercial terms." icon={BriefcaseBusiness}>
+          {Object.entries({ candidateName: 'Candidate name', jobTitle: 'Candidate role', clientName: 'Client name', clientLocation: 'Client location' }).map(([name, label]) => <Field key={name} name={name} label={label} values={values} onChange={update} required />)}
+          <div className="referral-field-grid"><Field name="rate" label="Referral fee (USD)" values={values} onChange={update} type="number" required /><Field name="perHour" label="Fee basis" values={values} onChange={update}><option value="PER HOUR">Per hour</option><option value="PER DAY">Per day</option><option value="PER MONTH">Per month</option><option value="FIXED">Fixed fee</option></Field></div>
+          <Field name="tentativeStartDate" label="Tentative start date" values={values} onChange={update} type="date" required />
+          <Field name="net" label="Payment terms" values={values} onChange={update}>{['15', '30', '45', '60', '90'].map(value => <option key={value} value={value}>Net {value}</option>)}</Field>
+        </FormSection>}
+        <FormSection id="signatories" number={placementRequired?'03':'02'} title="Signatories" description="Review the people signing this agreement." icon={PenLine}>
+          <div className="referral-signatory-card"><span>Taproot signatory</span><strong>Purnima Govada</strong><p>Director · Taproot Solutions Inc.</p></div>
+          <Field name="authorizedSignatureName" label="Agency signatory name" values={values} onChange={update} required />
+          <Field name="authorizedPersonTitle" label="Agency signatory title" values={values} onChange={update} />
+          <details><summary>Optional signing dates</summary><Field name="vendorSignDate" label="Agency signing date" values={values} onChange={update} type="date" /><Field name="taprootSignDate" label="Taproot signing date" values={values} onChange={update} type="date" /><p>Leave blank until signed.</p></details>
+          <details><summary>Additional agreement details</summary>{Object.entries({ state: 'State of registration', federalId: 'Federal tax ID / EIN', contractNumber: 'Contract number', typeOfServices: 'Type of services', typeOfSubcontract: 'Subcontract type' }).map(([name, label]) => <Field key={name} name={name} label={label} values={values} onChange={update} />)}</details>
+        </FormSection>
+        <div className="referral-submit-panel"><p><Send size={15} aria-hidden="true" />The selected package will be sent to the agency email above.</p><button className="document-button document-button-primary" type="submit" disabled={creating} aria-busy={creating}><Send size={16} />{creating ? 'Creating agreement...' : documentType==='PO'?'Create PO & send for signing':documentType==='REFERRAL'?'Create referral agreement & send for signing':'Create agreement & send for signing'}</button><div className="referral-draft-actions"><button type="button" onClick={saveDraft}><Download size={14} />Download draft</button><button type="button" onClick={() => fileInput.current?.click()}>Load draft<Upload size={14}/></button><button type="button" onClick={() => { if (window.confirm('Clear the entered details? Download a draft first to keep them.')) { setValues(initialData()); setSelectedVendor(''); setCreated(false); } }}><RotateCcw size={14} />Clear</button></div></div>
+        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={loadDraft} />
+      </form>
+      <section className="referral-preview" aria-label="Live document preview">
+        <div className="referral-preview-toolbar no-print"><div><span className="document-eyebrow">Document preview</span><strong>{selectedPackage.label}</strong><p>{selectedPackage.pages} {selectedPackage.pages===1?'page':'pages'} · Version {baseTemplate.version} <span className={`document-status-badge ${baseTemplate.status==='ACTIVE'?'is-signed':'is-pending'}`}>{baseTemplate.status==='ACTIVE'?'Published':'Word layout'}</span></p></div><div className="document-preview-actions"><button type="button" className="document-icon-button" title="Reload published template" aria-label="Reload published template" onClick={reloadTemplate}><RotateCcw size={16}/></button><button type="button" onClick={async () => { try { await downloadWordTemplate('referral', renderedTemplate, true); } catch (error) { setMessage(error.response?.data?.message || error.message); } }}><Download size={15}/>Download filled DOCX</button><button type="button" onClick={printDocument}><FileText size={15}/>Print / save PDF</button></div></div>
+        <DocumentPreviewToolbar viewportRef={documentRoot} pageCount={selectedPackage.pages} pageWidth={renderedTemplate.styleConfig.pageWidth || 215.9} />
+        <div className="referral-preview-scroll" ref={documentRoot}><MSATemplatePages template={renderedTemplate} editMode={false} onOverflowChange={handleOverflow} /></div>
+        {Object.values(overflow).some(Boolean) && <p className="no-print referral-overflow">Page overflow detected. Adjust long field values or edit the template before printing.</p>}
+        <p className="no-print referral-template-hint"><Info size={14} aria-hidden="true"/> Review the selected {selectedPackage.pages}-page package before sending. Reset to the Word template to restore the original page settings.</p>
+      </section>
     </div>
-  );
+  </div>;
 };
 
 export default CreateReferralAgreementPage;

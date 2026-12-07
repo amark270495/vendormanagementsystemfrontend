@@ -548,6 +548,7 @@ export const MSATemplatePages = ({
     <div
       data-layout-mode={layoutMode ? 'true' : undefined}
       data-template-family={safeTemplate.templateFamily || "msa"}
+        data-layout-profile={safeTemplate.layoutProfile || undefined}
       data-page-format={
         Number(styleConfig.pageWidth) > 214 && Number(styleConfig.pageHeight) < 282
           ? "letter"

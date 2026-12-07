@@ -380,7 +380,6 @@ const DocumentIcon = ({
 
 const MSAandWOSigningPage =
   ({ documentKind = "msa" }) => {
-    const documentLabel = documentKind === "referral" ? "Agency Referral Agreement and Purchase Order" : "Master Services Agreement and Work Order";
 
     /* ========================================================
        TOKEN
@@ -444,6 +443,8 @@ const MSAandWOSigningPage =
       useState(
         null
       );
+    const documentLabel = documentKind === "referral" ? ({REFERRAL_PO:"Agency Referral Agreement and Purchase Order",REFERRAL:"Agency Referral Agreement",PO:"Purchase Order"})[documentData?.documentType] || "Referral document" : "Master Services Agreement and Work Order";
+
 
 
     const [
@@ -2400,8 +2401,8 @@ const MSAandWOSigningPage =
                           .documentType ===
                           "MSA_WO"
                           ? "MSA + Work Order"
-                          : documentData.documentType === 'REFERRAL_PO'
-                            ? 'Referral Agreement + Purchase Order'
+                          : ['REFERRAL_PO','REFERRAL','PO'].includes(documentData.documentType)
+                            ? ({REFERRAL_PO:'Referral Agreement + Purchase Order',REFERRAL:'Referral Agreement',PO:'Purchase Order'})[documentData.documentType]
                             : documentData.documentType || 'Agreement'
                       }
 
@@ -2509,7 +2510,7 @@ const MSAandWOSigningPage =
 
 
                       <h1 className="mt-1 text-lg font-extrabold leading-tight tracking-tight text-slate-950">
-                        {documentKind === 'referral' ? 'Agency Referral Agreement' : 'Master Services Agreement'}
+                        {documentKind === 'referral' ? documentLabel : 'Master Services Agreement'}
                       </h1>
 
 

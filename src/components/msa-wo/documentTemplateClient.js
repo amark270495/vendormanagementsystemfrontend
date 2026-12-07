@@ -2,6 +2,7 @@ import { apiService } from '../../api/apiService';
 import { TEMPLATE_STORAGE_KEY } from './MSATemplateDefinition';
 import { getTemplateKind, isValidTemplate, readTemplateVersions } from './templateRegistry';
 import { repairImportedSigningAreas } from './signingTemplateBlocks';
+import { REFERRAL_LAYOUT_REVISION, isCurrentReferralLayout } from './ReferralTemplateDefinition';
 
 export const cacheTemplateVersions = (kind, versions) => {
   const all = [...readTemplateVersions().filter(item => getTemplateKind(item) !== kind), ...versions.filter(isValidTemplate)];
@@ -16,7 +17,7 @@ export const fetchTemplateHistory = async kind => {
 };
 export const fetchPublishedTemplate = async kind => {
   const data = await fetchTemplateHistory(kind);
-  return data.versions.filter(item => item.status === 'ACTIVE' && isValidTemplate(item)).sort((a,b)=>Number(b.version)-Number(a.version))[0] || null;
+  return data.versions.filter(item => item.status === 'ACTIVE' && isValidTemplate(item) && (kind!=='referral'||isCurrentReferralLayout(item))).sort((a,b)=>Number(b.version)-Number(a.version))[0] || null;
 };
 export const storeTemplate = async (kind, template, publish, etag) => {
   const response = await apiService.saveDocumentTemplate(kind, template, publish, etag);
@@ -32,7 +33,8 @@ export const importWordTemplate = async (kind, file) => {
   if (!file.name.toLowerCase().endsWith('.docx') || file.size > 8*1024*1024) throw new Error('Choose a DOCX file up to 8 MB.');
   const response = await apiService.importWordDocument(kind, await fileToBase64(file));
   if (!response.data?.success || !isValidTemplate(response.data.template)) throw new Error(response.data?.message || 'The Word document could not be imported.');
-  return repairImportedSigningAreas(response.data.template);
+  const imported=repairImportedSigningAreas(response.data.template);
+  return kind==='referral'?{...imported,referralLayoutRevision:REFERRAL_LAYOUT_REVISION,layoutProfile:'referral-word-v4'}:imported;
 };
 export const downloadWordTemplate = async (kind, template, filled=false) => {
   const copy = JSON.parse(JSON.stringify(template));

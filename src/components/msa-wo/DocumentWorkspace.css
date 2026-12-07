@@ -26,6 +26,16 @@
 .document-status-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 
 /* Creation workspace. */
+.referral-package-options { border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin: 0 0 18px; background: #fff; }
+.referral-package-options legend { padding: 0 5px; color: #334155; font-size: 12px; font-weight: 700; }
+.referral-package-options > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.referral-package-options label { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px solid #e2e8f0; border-radius: 9px; cursor: pointer; }
+.referral-package-options label.is-selected { border-color: #60a5fa; background: #eff6ff; }
+.referral-package-options input { accent-color: #2563eb; width: 16px; height: 16px; flex: 0 0 16px; }
+.referral-package-options strong { display: block; font-size: 12px; color: #17243d; font-weight: 650; }
+.referral-package-options small { display: block; color: #64748b; font-size: 10px; margin-top: 5px; }
+.referral-package-options > button { margin-top: 13px; }
+@media screen and (max-width: 700px) { .referral-package-options > div { grid-template-columns: 1fr; gap: 8px; }.referral-package-options label { padding: 12px; } }
 .document-workspace .referral-progress { display: flex; align-items: center; gap: 14px; padding: 13px 18px; margin-bottom: 22px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
 .document-workspace .referral-progress button { border: 0; background: transparent; padding: 0 8px 0 0; min-height: 32px; color: #334155; }
 .referral-progress button > span { display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid #cbd5e1; border-radius: 50%; color: #64748b; font-size: 11px; }
@@ -115,6 +125,7 @@
 .referral-agency-avatar { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 9px; color: #64748b; font-size: 10px; font-weight: 750; }
 .referral-agency-cell strong { display: block; margin-bottom: 5px; font-size: 12px; font-weight: 650; color: #17243d; }.referral-agency-cell div > span { color: #64748b; font-size: 10px; }
 .referral-contract { font-family: ui-monospace,SFMono-Regular,Consolas,monospace; font-size: 10px; color: #475569; }
+.referral-document-kind { display: block; color: #64748b; font-size: 9px; margin-top: 5px; }
 .referral-row-actions { display: flex; align-items: center; gap: 5px; white-space: nowrap; }.document-workspace .referral-row-actions .document-button { font-size: 10px; min-height: 32px; padding: 6px 9px; }
 .referral-action-menu { display: flex; flex-direction: column; width: 194px; padding: 6px; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 10px 40px #0f172a1f; background: #fff; }
 .referral-action-menu button { display: flex; align-items: center; gap: 9px; border: 0; border-radius: 6px; padding: 10px; text-align: left; color: #334155; font: inherit; font-size: 11px; background: #fff; }.referral-action-menu button:hover { background: #f8fafc; }.referral-action-menu button.is-destructive { color: #b91c1c; }.referral-action-menu button:disabled { opacity: .45; cursor: not-allowed; }

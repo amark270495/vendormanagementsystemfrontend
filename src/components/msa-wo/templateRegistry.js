@@ -1,5 +1,5 @@
 import { createDefaultTemplate, deepCloneTemplate, DYNAMIC_FIELDS, TEMPLATE_STORAGE_KEY } from './MSATemplateDefinition';
-import { createReferralTemplate, REFERRAL_TEMPLATE_ID } from './ReferralTemplateDefinition';
+import { createReferralTemplate, REFERRAL_TEMPLATE_ID, isCurrentReferralLayout } from './ReferralTemplateDefinition';
 import { createOfferTemplate, OFFER_TEMPLATE_ID } from './OfferTemplateDefinition';
 
 export const TEMPLATE_OPTIONS = [
@@ -30,14 +30,14 @@ export const readTemplateVersions = () => {
 
 export const loadPublishedTemplateForKind = kind => {
   const fallback = createTemplateForKind(kind);
-  const versions = readTemplateVersions().filter(item => item?.templateId === fallback.templateId && item.status === 'ACTIVE' && isValidTemplate(item));
+  const versions = readTemplateVersions().filter(item => item?.templateId === fallback.templateId && item.status === 'ACTIVE' && isValidTemplate(item) && (kind!=='referral'||isCurrentReferralLayout(item)));
   versions.sort((a, b) => Number(b.version || 0) - Number(a.version || 0));
   return versions.length ? deepCloneTemplate(versions[0]) : fallback;
 };
 
 export const loadEditorTemplateForKind = kind => {
   const fallback = createTemplateForKind(kind);
-  const versions = readTemplateVersions().filter(item => item?.templateId === fallback.templateId && item.status !== 'ARCHIVED' && isValidTemplate(item));
+  const versions = readTemplateVersions().filter(item => item?.templateId === fallback.templateId && item.status !== 'ARCHIVED' && isValidTemplate(item) && (kind!=='referral'||isCurrentReferralLayout(item)));
   versions.sort((a, b) => Number(b.version || 0) - Number(a.version || 0));
   return versions.length ? deepCloneTemplate(versions[0]) : fallback;
 };
